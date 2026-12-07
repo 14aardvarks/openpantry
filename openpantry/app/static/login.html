@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>openPantry Sign In</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+<header><b>openPantry</b><small>Sign In</small></header>
+<main style="display:block;max-width:420px">
+<section>
+  <h2 id="title">Sign In</h2>
+  <div id="sso" hidden><a id="ssoBtn" class="btn" href="/auth/oidc/login">Sign In With Authentik</a></div>
+  <form id="f" autocomplete="on">
+    <label>Username<input name="username" autocomplete="username" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" minlength="8" required></label>
+    <button class="btn" id="go">Sign In</button>
+  </form>
+  <div id="msg" class="warn"></div>
+</section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+let setup = false;
+(async () => {
+  const s = await (await fetch("/api/auth/state")).json();
+  if (s.signed_in) { location.href = "/"; return; }
+  setup = s.setup_needed;
+  if (setup) { $("#title").textContent = "Create The First Admin"; $("#go").textContent = "Create Admin"; $("[name=password]").autocomplete = "new-password"; }
+  if (s.oidc && !setup) { $("#sso").hidden = false; $("#ssoBtn").textContent = "Sign In With " + (s.oidc_label || "Authentik"); }
+  if (!s.password_login && !setup) $("#f").hidden = true;
+  const e = new URLSearchParams(location.search).get("error"); if (e) $("#msg").textContent = e;
+})();
+$("#f").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const body = JSON.stringify(Object.fromEntries(new FormData(ev.target)));
+  const r = await fetch(setup ? "/api/auth/setup" : "/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body });
+  if (r.ok) location.href = "/"; else $("#msg").textContent = (await r.json().catch(() => ({}))).detail || "Could not sign in.";
+});
+</script></body></html>

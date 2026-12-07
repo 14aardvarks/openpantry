@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>openPantry Admin</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+<header><b>openPantry</b><small>Admin</small><a href="/" style="margin-left:auto">Back To Pantry</a></header>
+<main style="display:block;max-width:640px">
+<section>
+  <h2>Authentik Sign In</h2>
+  <label>Issuer URL<input data-k="oidc_issuer" placeholder="https://auth.14aardvarks.com/application/o/openpantry/"></label>
+  <label>Client ID<input data-k="oidc_client_id"></label>
+  <label>Client Secret<input data-k="oidc_client_secret" type="password" autocomplete="off"></label>
+  <label>Button Label<input data-k="oidc_label" placeholder="Authentik"></label>
+  <div class="row"><label>Admin Group<input data-k="oidc_admin_group" placeholder="admin"></label>
+  <label>User Group<input data-k="oidc_user_group" placeholder="user"></label></div>
+  <label>Groups Claim<input data-k="oidc_groups_claim" placeholder="groups"></label>
+  <div class="note">Redirect URI to enter in Authentik: <code id="redir"></code></div>
+  <label class="check"><input type="checkbox" id="pw"> Allow Password Sign In</label>
+  <button class="btn ghost" id="test" type="button">Test Connection</button>
+  <div id="testMsg" class="note"></div>
+</section>
+<section>
+  <h2>Claude</h2>
+  <label>Shared Claude Key<input data-k="claude_key" type="password" autocomplete="off"></label>
+  <label>Model<input data-k="claude_model" placeholder="claude-sonnet-5-5"></label>
+</section>
+<section>
+  <h2>Food Sources And Integrations</h2>
+  <label>USDA FoodData Central Key<input data-k="usda_api_key" type="password" autocomplete="off"></label>
+  <label>Mealie URL<input data-k="mealie_url" placeholder="https://mealie.14aardvarks.com"></label>
+  <label>Mealie API Token<input data-k="mealie_token" type="password" autocomplete="off"></label>
+  <label>OpenNutrition Database Connection<input data-k="opennutrition_dsn" type="password" autocomplete="off" placeholder="postgresql://openpantry:...@opennutrition-db:5432/opennutrition"></label>
+  <label>OpenNutrition Account Email<input data-k="opennutrition_user_email" placeholder="Needed only if OpenNutrition has several users"></label>
+  <div class="note">Saved secrets show as set. Leave a secret blank to keep it.</div>
+  <button class="btn" id="save" type="button">Save Settings</button>
+  <div id="saveMsg" class="note"></div>
+</section>
+<section>
+  <h2>Users</h2>
+  <div id="users"></div>
+  <h3>Add User</h3>
+  <div class="row"><input id="nu" placeholder="Username"><input id="np" type="password" placeholder="Password (8+)" autocomplete="new-password"><button class="btn ghost" id="add" type="button">Add</button></div>
+  <div id="userMsg" class="warn"></div>
+</section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s), esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+async function api(p, o = {}) {
+  const r = await fetch(p, { headers: { "Content-Type": "application/json" }, ...o });
+  if (r.status === 401) { location.href = "/login.html"; throw new Error("sign in"); }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.status === 204 ? null : r.json();
+}
+async function load() {
+  const s = await api("/api/admin/settings");
+  document.querySelectorAll("[data-k]").forEach((i) => {
+    const k = i.dataset.k;
+    if (k in s.secrets_set) { i.value = ""; i.placeholder = s.secrets_set[k] ? "Saved (leave blank to keep)" : i.placeholder; } else i.value = s[k] || "";
+  });
+  $("#pw").checked = s.password_login !== "0";
+  $("#redir").textContent = location.origin + s.redirect_hint;
+  const us = await api("/api/admin/users");
+  $("#users").innerHTML = us.map((u) => `<div class="row" data-id="${esc(u.id)}"><b>${esc(u.username)}</b><small>${esc(u.email || "")}${u.sso ? " SSO" : ""}</small>
+    <select data-f="role"><option${u.role === "user" ? " selected" : ""}>user</option><option${u.role === "admin" ? " selected" : ""}>admin</option></select>
+    <label class="check"><input type="checkbox" data-f="disabled"${u.disabled ? " checked" : ""}> Disabled</label>
+    <label class="check"><input type="checkbox" data-f="global_claude_off"${u.global_claude_off ? " checked" : ""}> No Shared Claude</label></div>`).join("");
+}
+$("#save").onclick = async () => {
+  const values = {};
+  document.querySelectorAll("[data-k]").forEach((i) => { values[i.dataset.k] = i.value; });
+  values.password_login = $("#pw").checked ? "1" : "0";
+  try { await api("/api/admin/settings", { method: "PUT", body: JSON.stringify({ values }) }); $("#saveMsg").textContent = "Saved."; await load(); }
+  catch (e) { $("#saveMsg").textContent = e.message; }
+};
+$("#test").onclick = async () => { try { $("#testMsg").textContent = (await api("/api/admin/oidc/test", { method: "POST" })).message; } catch (e) { $("#testMsg").textContent = e.message; } };
+$("#users").addEventListener("change", async (ev) => {
+  const row = ev.target.closest("[data-id]"), f = ev.target.dataset.f; if (!row || !f) return;
+  const v = ev.target.type === "checkbox" ? ev.target.checked : ev.target.value;
+  try { await api("/api/admin/users/" + row.dataset.id, { method: "PUT", body: JSON.stringify({ [f]: v }) }); $("#userMsg").textContent = ""; }
+  catch (e) { $("#userMsg").textContent = e.message; await load(); }
+});
+$("#add").onclick = async () => {
+  try { await api("/api/admin/users", { method: "POST", body: JSON.stringify({ username: $("#nu").value, password: $("#np").value }) }); $("#nu").value = $("#np").value = ""; $("#userMsg").textContent = ""; await load(); }
+  catch (e) { $("#userMsg").textContent = e.message; }
+};
+load().catch(() => {});
+</script></body></html>
