@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>openPantry</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header><b>openPantry</b><small>Your Ingredients</small></header>
+<main>
+  <section>
+    <h2 id="formTitle">Add Ingredient</h2>
+    <form id="f" autocomplete="off">
+      <label>Name<input name="name" required></label>
+      <label>Brand<input name="brand"></label>
+      <label>Barcode<input name="barcode" inputmode="numeric"></label>
+      <div class="row">
+        <label>Serving Size<input name="serving_size" type="number" step="any" min="0"></label>
+        <label>Unit<select name="basis_unit"><option>g</option><option>ml</option></select></label>
+      </div>
+      <label>Serving Label<input name="serving_label" placeholder="1 tbsp (15 mL)"></label>
+      <label>Values Are Entered
+        <select name="entered_per"><option value="serving">Per Serving, As On The Label</option><option value="100">Per 100 g Or ml</option></select>
+      </label>
+      <div class="grid" id="nut"></div>
+      <div id="preview" class="note"></div>
+      <label class="check"><input type="checkbox" name="verified"> I Checked These Numbers Against The Label</label>
+      <div class="row">
+        <button type="submit" class="btn">Save</button>
+        <button type="button" id="reset" class="btn ghost">Clear</button>
+      </div>
+      <div id="msg"></div>
+    </form>
+  </section>
+  <section>
+    <h2>Pantry</h2>
+    <input id="q" placeholder="Search Name, Brand Or Barcode">
+    <div id="list"></div>
+    <a class="btn ghost" href="/api/export" download="openpantry-export.json">Export Everything</a>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
