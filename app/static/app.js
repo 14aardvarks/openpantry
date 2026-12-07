@@ -1,3 +1,4 @@
+import { startScan, stopScan, scanPhoto } from "/static/scan.js";
 const NUT = [
   ["energy", "Energy (kcal)"], ["protein", "Protein (g)"], ["carbohydrate", "Carbs (g)"], ["sugars", "Sugars (g)"],
   ["fibre", "Fibre (g)"], ["fat", "Fat (g)"], ["saturated_fat", "Saturated Fat (g)"], ["sodium", "Sodium (mg)"],
@@ -27,7 +28,8 @@ function payload() {
 
 async function api(path, opt) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opt });
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  if (r.status === 401) { location.href = "/login.html"; }
+  if (!r.ok) { const e = new Error((await r.json().catch(() => ({}))).detail || r.statusText); e.status = r.status; throw e; }
   return r.status === 204 ? null : r.json();
 }
 
@@ -58,7 +60,7 @@ f.addEventListener("submit", async (ev) => {
 function clearForm() {
   f.reset(); editing = null; $("#formTitle").textContent = "Add Ingredient"; $("#preview").textContent = "";
 }
-$("#reset").onclick = () => { clearForm(); $("#msg").textContent = ""; };
+$("#clearBtn").onclick = () => { clearForm(); $("#msg").textContent = ""; };
 
 async function load() {
   const rows = await api("/api/ingredients?q=" + encodeURIComponent($("#q").value));
@@ -71,14 +73,124 @@ async function load() {
 }
 $("#q").addEventListener("input", load);
 
+function fillForm(r, per) {
+  f.elements["name"].value = r.name || ""; f.brand.value = r.brand || ""; f.barcode.value = r.barcode || (r.barcodes && r.barcodes[0]) || "";
+  f.serving_size.value = r.serving_size ?? ""; f.basis_unit.value = r.basis_unit || "g"; f.serving_label.value = r.serving_label || "";
+  f.entered_per.value = per;
+  const vals = r.values || r.nutrients || {};
+  for (const [k] of NUT) f.elements["n_" + k].value = vals[k] ?? "";
+  preview(); window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
 $("#list").addEventListener("click", async (ev) => {
   const el = ev.target.closest(".item"); if (!el) return;
   const r = await api("/api/ingredients/" + el.dataset.id);
   editing = r.id; $("#formTitle").textContent = "Edit Ingredient";
-  f.elements["name"].value = r.name; f.brand.value = r.brand || ""; f.barcode.value = r.barcodes[0] || "";
-  f.serving_size.value = r.serving_size ?? ""; f.basis_unit.value = r.basis_unit; f.serving_label.value = r.serving_label || "";
-  f.entered_per.value = "100"; f.verified.checked = r.status === "verified";
-  for (const [k] of NUT) f.elements["n_" + k].value = r.nutrients[k] ?? "";
-  preview(); window.scrollTo({ top: 0, behavior: "smooth" });
+  fillForm(r, "100"); f.verified.checked = r.status === "verified";
 });
+
+const lm = $("#lookupMsg");
+function say(html) { lm.hidden = !html; lm.innerHTML = html || ""; }
+
+async function lookupCode(code) {
+  say("Looking up " + esc(code) + "...");
+  try {
+    const r = await api("/api/lookup/" + encodeURIComponent(code));
+    if (r.mine) {
+      editing = r.mine.id; $("#formTitle").textContent = "Edit Ingredient";
+      fillForm(r.mine, "100"); f.verified.checked = r.mine.status === "verified";
+      say("Already in your pantry. Opened it for editing.");
+    } else {
+      const c = r.candidate; editing = null; $("#formTitle").textContent = "Add Ingredient";
+      fillForm(c, "100"); f.verified.checked = false;
+      const label = { openfoodfacts: "Open Food Facts", usda: "USDA" }[c.source] || c.source;
+      say(`Found in ${esc(label)}. Check every number against the label before saving.` +
+        (c.source_url ? ` <a href="${esc(c.source_url)}" target="_blank" rel="noopener">Source</a>` : ""));
+    }
+  } catch (e) {
+    if (e.status !== 422) f.barcode.value = code;
+    say(`<span class="warn">${esc(e.message)}</span>`);
+  }
+}
+
+$("#scanBtn").onclick = async () => {
+  try { await startScan((code) => lookupCode(code)); } catch (e) { say(`<span class="warn">${esc(e.message)}</span>`); }
+};
+$("#camClose").onclick = stopScan;
+$("#photoBtn").onclick = () => $("#photoIn").click();
+$("#photoIn").onchange = async (ev) => {
+  const file = ev.target.files[0]; ev.target.value = ""; if (!file) return;
+  try { lookupCode(await scanPhoto(file)); } catch (e) { say(`<span class="warn">${esc(e.message)}</span>`); }
+};
+$("#typedBtn").onclick = () => { const v = $("#typed").value.trim(); if (v) lookupCode(v); };
+$("#typed").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#typedBtn").click(); } });
 load();
+
+// ---- Claude (optional) ----
+async function claudeStatus() {
+  const s = await api("/api/claude/status");
+  $("#claudeBox").hidden = !s.configured;
+  $("#keyMsg").textContent = s.personal ? "Your own key is saved." : s.configured ? "Using the shared key." : "No key set. Everything still works by hand.";
+}
+
+function showCandidate(c, how) {
+  editing = null; $("#formTitle").textContent = "Add Ingredient";
+  fillForm(c, c.entered_per || "serving"); f.verified.checked = false;
+  say(c.source === "claude_estimate"
+    ? '<span class="warn">These are estimates from Claude, not label values. Replace them with the real label before you mark it checked.</span>'
+    : `${how} Check every number against the label before saving.`);
+}
+
+$("#labelBtn").onclick = () => $("#labelIn").click();
+$("#labelIn").onchange = async (ev) => {
+  const file = ev.target.files[0]; ev.target.value = ""; if (!file) return;
+  say("Claude is reading the label...");
+  const fd = new FormData(); fd.append("image", file);
+  try {
+    const r = await fetch("/api/claude/label", { method: "POST", body: fd });
+    const j = await r.json(); if (!r.ok) throw new Error(j.detail || r.statusText);
+    showCandidate(j.candidate, "Read by Claude from your photo.");
+  } catch (e) { say(`<span class="warn">${esc(e.message)}</span>`); }
+};
+$("#descBtn").onclick = async () => {
+  const text = $("#descText").value.trim(); if (!text) return;
+  say("Claude is drafting...");
+  try { showCandidate((await api("/api/claude/describe", { method: "POST", body: JSON.stringify({ text }) })).candidate); }
+  catch (e) { say(`<span class="warn">${esc(e.message)}</span>`); }
+};
+$("#keySave").onclick = async () => {
+  try { await api("/api/claude/key", { method: "PUT", body: JSON.stringify({ key: $("#keyIn").value.trim() }) }); $("#keyIn").value = ""; claudeStatus(); }
+  catch (e) { $("#keyMsg").textContent = e.message; }
+};
+$("#keyDel").onclick = async () => { await api("/api/claude/key", { method: "DELETE" }); claudeStatus(); };
+claudeStatus();
+
+fetch("/api/auth/state").then((r) => r.json()).then((s) => {
+  if (!s.signed_in) { location.href = "/login.html"; return; }
+  if (s.user && s.user.role === "admin") document.getElementById("adminLink").hidden = false;
+}).catch(() => {});
+document.getElementById("logout").addEventListener("click", async (e) => {
+  e.preventDefault(); await fetch("/api/auth/logout", { method: "POST" }); location.href = "/login.html";
+});
+
+async function publish(dry) {
+  const out = document.getElementById("pubOut");
+  out.textContent = dry ? "Checking..." : "Publishing...";
+  try {
+    const r = await api("/api/publish", { method: "POST", body: JSON.stringify({ dry_run: dry }) });
+    const lines = r.plan.map((e) => `<div>${esc(e.action)}: ${esc(e.name)}${e.notes.map((n) => `<div class="warn">${esc(n)}</div>`).join("")}</div>`);
+    out.innerHTML = (dry ? "<b>Preview, nothing written.</b>" : `<b>Done. ${r.result.created} created, ${r.result.updated} updated, ${r.result.unchanged} unchanged.</b>` + (r.backup ? "<div>First run, so a backup of existing Mine foods was saved on the server.</div>" : "")) +
+      (r.skipped_unverified ? `<div>${r.skipped_unverified} not checked yet, skipped.</div>` : "") + lines.join("");
+  } catch (e) { out.innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+}
+document.getElementById("pubPreview").addEventListener("click", () => publish(true));
+document.getElementById("pubGo").addEventListener("click", () => { if (confirm("Write these ingredients into OpenNutrition?")) publish(false); });
+
+document.getElementById("restoreIn").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const r = await api("/api/import", { method: "POST", body: await f.text() });
+    alert(`Restored ${r.ingredients_added} ingredients and ${r.recipes_added} recipes.`); location.reload();
+  } catch (err) { alert(err.message); }
+  e.target.value = "";
+});

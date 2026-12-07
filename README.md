@@ -1,29 +1,33 @@
 # openPantry
 
-Your own ingredient and recipe database. Scan or type a product, check the numbers against the label, and keep a clean copy.
-Built to feed openNutrition's "Mine" list. Claude can help, but nothing requires it.
-
-## Status
-
-Step 1 of the plan: ingredient entry with label check and warnings. No sign-in, sync, scanning or recipes yet.
-
-- Label values per serving are converted to per 100 g or ml.
-- Warnings flag identical protein, carbs and sugars, calories that disagree with the macros, sugars above carbs, and missing fields.
-- Barcodes are stored as the 13-digit and 12-digit forms so any scan matches.
-- Export everything as JSON at `/api/export`.
+Your own ingredient and recipe database. Scan a product, check the numbers, build recipes, and publish both into OpenNutrition's "Mine".
 
 ## Run
 
-```
-pip install -r requirements.txt
-uvicorn app.main:app --port 8000
+Image: `ghcr.io/14aardvarks/openpantry:latest`. Mount `/data`. Put it behind Authentik forward auth (Traefik `authentik@file`).
+
+Environment (all optional): `PANTRY_PUBLIC_URL` (for example `https://openpantry.14aardvarks.com`, needed for Authentik sign-in links), `PANTRY_COOKIE_SECURE=1`, `PANTRY_SECRET` (encryption key for saved secrets, otherwise one is created in `/data`).
+
+First visit creates the admin. Everything else is set in Admin.
+
+## Authentik sign-in
+
+Create an OAuth2/OpenID provider with redirect `https://openpantry.14aardvarks.com/auth/oidc/callback`, scopes openid, email, profile, and a groups claim. Enter issuer, client id and secret in Admin, press Test. Members of the `admin` group become admins; the `user` group may sign in. Turn off password sign-in only after SSO works.
+
+## Publishing to OpenNutrition
+
+Create a limited database role instead of using the app's own login:
+
+```sql
+create role openpantry login password 'CHANGE_ME';
+grant connect on database opennutrition to openpantry;
+grant usage on schema public to openpantry;
+grant select, insert, update, delete on foods, food_barcodes, recipes, recipe_ingredients to openpantry;
+grant select on users to openpantry;
 ```
 
-Or with Docker: `docker build -t openpantry . && docker run -p 8000:8000 -v pantry:/data openpantry`
+Put its connection string in Admin. Publishing checks the schema first, does a dry run by default, writes in one transaction, and saves a JSON backup of existing "Mine" foods before the very first write. Use the backup call before updating OpenNutrition (`POST /api/publish/backup`), and `GET /api/publish/pull` to read back what you published after an upgrade.
 
-## Test
+## Tests
 
-```
-pip install pytest
-pytest -q
-```
+`pip install -r requirements.txt pytest && pytest`. Set `PANTRY_TEST_PG` to a scratch Postgres to run the publishing tests.

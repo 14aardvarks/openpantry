@@ -2,20 +2,27 @@ import json
 import os
 from typing import Literal
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import db, nutrition
+from starlette.middleware.sessions import SessionMiddleware
+
+from . import admin, ai, auth, db, lookup, nutrition, publish, recipe_routes, backup_routes, settings
 
 app = FastAPI(title="openPantry")
+app.add_middleware(SessionMiddleware, secret_key=auth.session_secret(), same_site="lax", max_age=60 * 60 * 24 * 30,
+                   https_only=os.environ.get("PANTRY_COOKIE_SECURE", "0") == "1")
+app.include_router(auth.router)
+app.include_router(admin.router)
+app.include_router(publish.router)
+app.include_router(recipe_routes.router)
+app.include_router(backup_routes.router)
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 
 
-def current_user() -> str:
-    """Placeholder until Authentik sign-in lands. Every request is the same local user."""
-    return "local"
+current_user = auth.current_user
 
 
 class Entry(BaseModel):
@@ -127,15 +134,92 @@ def by_barcode(code: str, user: str = Depends(current_user)):
     raise HTTPException(404, "Not in your pantry")
 
 
-@app.get("/api/export")
-def export(user: str = Depends(current_user)):
-    rows = db.connect().execute("select * from ingredients where owner=? order by lower(name)", (user,)).fetchall()
-    return {"version": 1, "ingredients": [db.row_to_dict(r) for r in rows]}
+@app.get("/api/lookup/{code}")
+def lookup_code(code: str, user: str = Depends(current_user)):
+    variants = nutrition.barcode_variants(code)
+    if not variants:
+        raise HTTPException(422, "That is not a barcode.")
+    if not any(lookup.valid_gtin(v) for v in variants):
+        raise HTTPException(422, "The check digit is wrong. Try the scan again or type it in.")
+    try:
+        return {"mine": by_barcode(code, user)}
+    except HTTPException:
+        pass
+    candidate, errors = lookup.lookup(code, variants, usda_key=settings.get("usda_api_key"))
+    if candidate:
+        return {"candidate": candidate}
+    if errors:
+        raise HTTPException(502, "Could not reach the food databases (" + "; ".join(errors) + "). Enter it by hand.")
+    raise HTTPException(404, "No database knows this barcode. Enter it by hand or photograph the label.")
+
+
+class KeyIn(BaseModel):
+    key: str = Field(min_length=10, max_length=300)
+
+
+class DescribeIn(BaseModel):
+    text: str = Field(max_length=2000)
+
+
+def need_key(user: str) -> str:
+    key = ai.get_key(user)
+    if not key:
+        raise HTTPException(400, "Claude is not set up. Add a key in Settings, or enter the product by hand.")
+    return key
+
+
+def ai_call(fn, *a):
+    try:
+        return fn(*a)
+    except ai.AIError as e:
+        raise HTTPException(e.status, str(e))
+
+
+@app.get("/api/claude/status")
+def claude_status(user: str = Depends(current_user)):
+    return {"configured": bool(ai.get_key(user)), "personal": bool(settings.get(f"user:{user}:claude_key"))}
+
+
+@app.put("/api/claude/key", status_code=204)
+def claude_key_set(k: KeyIn, user: str = Depends(current_user)):
+    settings.put(f"user:{user}:claude_key", k.key.strip(), secret=True)
+
+
+@app.delete("/api/claude/key", status_code=204)
+def claude_key_delete(user: str = Depends(current_user)):
+    settings.delete(f"user:{user}:claude_key")
+
+
+@app.post("/api/claude/label")
+async def claude_label(image: UploadFile = File(...), user: str = Depends(current_user)):
+    key = need_key(user)
+    data = await image.read(ai.MAX_IMAGE + 1)
+    return {"candidate": ai_call(ai.read_label, data, image.content_type or "", key)}
+
+
+@app.post("/api/claude/describe")
+def claude_describe(d: DescribeIn, user: str = Depends(current_user)):
+    return {"candidate": ai_call(ai.describe, d.text, need_key(user))}
 
 
 @app.get("/")
 def index():
     return FileResponse(os.path.join(STATIC, "index.html"))
+
+
+@app.get("/login.html")
+def login_page():
+    return FileResponse(os.path.join(STATIC, "login.html"))
+
+
+@app.get("/recipes.html")
+def recipes_page():
+    return FileResponse(os.path.join(STATIC, "recipes.html"))
+
+
+@app.get("/admin.html")
+def admin_page():
+    return FileResponse(os.path.join(STATIC, "admin.html"))
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

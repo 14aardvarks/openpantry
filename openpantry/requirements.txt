@@ -1,8 +1,0 @@
-fastapi
-uvicorn
-httpx
-authlib
-itsdangerous
-python-multipart
-cryptography
-psycopg[binary]

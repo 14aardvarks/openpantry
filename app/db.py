@@ -22,7 +22,25 @@ create table if not exists ingredients (
   created_at text not null,
   updated_at text not null
 );
+create table if not exists recipes (
+  id text primary key, owner text not null, name text not null, servings real not null default 1,
+  cooked_weight_g real, notes text, source text, on_id text, created_at text, updated_at text);
+create table if not exists recipe_items (
+  id text primary key, recipe_id text not null references recipes(id) on delete cascade, position integer not null,
+  text text, ingredient_id text, general json, amount real, unit text);
+create index if not exists recipe_items_recipe_idx on recipe_items(recipe_id);
 create index if not exists ingredients_owner_idx on ingredients(owner);
+create table if not exists users (
+  id text primary key,
+  username text not null unique,
+  email text,
+  display_name text,
+  role text not null default 'user',
+  password_hash text,
+  oidc_sub text unique,
+  disabled integer not null default 0,
+  created_at text not null
+);
 """
 
 
