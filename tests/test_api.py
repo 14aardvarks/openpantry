@@ -10,7 +10,10 @@ def client(tmp_path, monkeypatch):
     from app import db, main
     importlib.reload(db)
     importlib.reload(main)
-    return TestClient(main.app)
+    c = TestClient(main.app)
+    r = c.post("/api/auth/setup", json={"username": "admin", "password": "correct horse battery"})
+    assert r.status_code in (200, 201), r.text
+    return c
 
 
 SOY = {
@@ -54,7 +57,7 @@ def test_create_list_get_barcode_update_delete_export(client):
     assert r.json()["nutrients"]["protein"] == 12
 
     exp = client.get("/api/export").json()
-    assert exp["version"] == 1 and len(exp["ingredients"]) == 1
+    assert exp["version"] == 2 and len(exp["ingredients"]) == 1
 
     assert client.delete(f"/api/ingredients/{ing['id']}").status_code == 204
     assert client.get(f"/api/ingredients/{ing['id']}").status_code == 404
@@ -69,3 +72,24 @@ def test_saved_bad_data_still_returns_warnings(client):
 
 def test_name_required(client):
     assert client.post("/api/ingredients", json={**SOY, "name": ""}).status_code == 422
+
+
+def test_lookup_endpoint_paths(client, monkeypatch):
+    from app import lookup
+    assert client.get("/api/lookup/abc").status_code == 422
+    assert client.get("/api/lookup/3017620422004").status_code == 422  # bad check digit
+
+    cand = {"name": "Nutella", "barcode": "3017620422003", "values": {"energy": 539}, "source": "openfoodfacts"}
+    monkeypatch.setattr(lookup, "lookup", lambda code, variants, **k: (cand, []))
+    assert client.get("/api/lookup/3017620422003").json()["candidate"]["name"] == "Nutella"
+
+    monkeypatch.setattr(lookup, "lookup", lambda code, variants, **k: (None, []))
+    assert client.get("/api/lookup/3017620422003").status_code == 404
+
+    monkeypatch.setattr(lookup, "lookup", lambda code, variants, **k: (None, ["Open Food Facts: ConnectError"]))
+    assert client.get("/api/lookup/3017620422003").status_code == 502
+
+    # a product already in the pantry wins over any database
+    client.post("/api/ingredients", json={**SOY})
+    r = client.get("/api/lookup/0041415067080")
+    assert r.json()["mine"]["name"] == "Less Sodium Soy Sauce"
