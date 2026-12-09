@@ -5,7 +5,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from . import auth, db, opennutrition as on, recipes, settings
+from . import auth, db, mealie_sync, opennutrition as on, recipes, settings
 from .publish import BACKUPS, _conn
 
 router = APIRouter(prefix="/api")
@@ -13,6 +13,7 @@ router = APIRouter(prefix="/api")
 
 class Item(BaseModel):
     text: str | None = None
+    key: str | None = None
     ingredient_id: str | None = None
     general: dict | None = None  # {"food_id", "name", "nutrients"}
     amount: float | None = Field(default=None, ge=0)
@@ -25,6 +26,7 @@ class RecipeIn(BaseModel):
     cooked_weight_g: float | None = Field(default=None, gt=0)
     notes: str | None = None
     source: str | None = None
+    mealie_slug: str | None = None
     items: list[Item] = []
 
 
@@ -74,21 +76,37 @@ def _save(rid, r: RecipeIn, user, creating):
                          (r.name.strip(), r.servings, r.cooked_weight_g, r.notes, db.now(), rid, user)).rowcount == 0:
                 raise HTTPException(404, "No such recipe.")
             c.execute("delete from recipe_items where recipe_id=?", (rid,))
+        if r.mealie_slug:
+            c.execute("update recipes set mealie_slug=? where id=? and mealie_slug is null", (r.mealie_slug, rid))
         for n, it in enumerate(r.items):
-            c.execute("insert into recipe_items (id, recipe_id, position, text, ingredient_id, general, amount, unit) values (?,?,?,?,?,?,?,?)",
-                      (db.new_id(), rid, n, it.text, it.ingredient_id, json.dumps(it.general) if it.general else None, it.amount,
+            c.execute("insert into recipe_items (id, recipe_id, position, text, key, ingredient_id, general, amount, unit) values (?,?,?,?,?,?,?,?,?)",
+                      (db.new_id(), rid, n, it.text, it.key, it.ingredient_id, json.dumps(it.general) if it.general else None, it.amount,
                        it.unit or (pantry[it.ingredient_id]["basis_unit"] if it.ingredient_id else "g")))
     return _load(rid, user)
 
 
+def _remember(user, r: RecipeIn):
+    """A match you chose is remembered, so the same ingredient line matches itself in every recipe from now on."""
+    c = db.connect()
+    with c:
+        for it in r.items:
+            if it.key and it.ingredient_id:
+                c.execute("insert into ingredient_map (owner, key, ingredient_id) values (?,?,?) "
+                          "on conflict(owner, key) do update set ingredient_id=excluded.ingredient_id", (user, it.key, it.ingredient_id))
+
+
 @router.post("/recipes", status_code=201)
 def create(r: RecipeIn, user: str = Depends(auth.current_user)):
-    return _save(db.new_id(), r, user, True)
+    out = _save(db.new_id(), r, user, True)
+    _remember(user, r)
+    return out
 
 
 @router.put("/recipes/{rid}")
 def update(rid: str, r: RecipeIn, user: str = Depends(auth.current_user)):
-    return _save(rid, r, user, False)
+    out = _save(rid, r, user, False)
+    _remember(user, r)
+    return out
 
 
 @router.get("/recipes")
@@ -120,11 +138,7 @@ def food_search(q: str, user: str = Depends(auth.current_user)):
         c.close()
 
 
-def _mealie():
-    url, tok = (settings.get("mealie_url") or "").rstrip("/"), settings.get("mealie_token")
-    if not url or not tok:
-        raise HTTPException(409, "Enter the Mealie address and token in Admin first.")
-    return url, {"Authorization": f"Bearer {tok}"}
+_mealie = mealie_sync.conn
 
 
 @router.get("/mealie/recipes")
@@ -147,15 +161,19 @@ def mealie_import(slug: str, user: str = Depends(auth.current_user)):
         r.raise_for_status()
     except Exception as e:
         raise HTTPException(502, f"Could not read that recipe from Mealie: {str(e)[:160]}")
-    return recipes.parse_mealie(r.json(), list(_pantry(user).values()))
+    d = recipes.parse_mealie(r.json(), list(_pantry(user).values()), _memory(user))
+    return d | {"mealie_slug": slug}
+
+
+def _memory(user):
+    return {r["key"]: r["ingredient_id"] for r in db.connect().execute("select key, ingredient_id from ingredient_map where owner=?", (user,))}
 
 
 class PubIn(BaseModel):
     dry_run: bool = True
 
 
-@router.post("/recipes/{rid}/publish")
-def publish(rid: str, body: PubIn, user: str = Depends(auth.current_user)):
+def publish_recipe(rid, user, dry_run):
     rec = _load(rid, user)
     c = _conn()
     try:
@@ -167,9 +185,9 @@ def publish(rid: str, body: PubIn, user: str = Depends(auth.current_user)):
         except on.PublishError as e:
             raise HTTPException(409, str(e))
         p = on.plan_recipe(c, rec, rec["items"], _pantry(user))
-        out = {"dry_run": body.dry_run, "action": p["action"], "problems": p["problems"], "items": len(p["rows"]),
+        out = {"dry_run": dry_run, "action": p["action"], "problems": p["problems"], "items": len(p["rows"]),
                "per_serving": rec["per_serving"]}
-        if body.dry_run or p["problems"]:
+        if dry_run or p["problems"]:
             return out
         if settings.get("opennutrition_backed_up") != "1":
             out["backup"] = on.backup(c, BACKUPS)
@@ -180,3 +198,8 @@ def publish(rid: str, body: PubIn, user: str = Depends(auth.current_user)):
         return out
     finally:
         c.close()
+
+
+@router.post("/recipes/{rid}/publish")
+def publish(rid: str, body: PubIn, user: str = Depends(auth.current_user)):
+    return publish_recipe(rid, user, body.dry_run)

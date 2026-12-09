@@ -1,5 +1,6 @@
 import json
 import os
+from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
@@ -9,15 +10,43 @@ from pydantic import BaseModel, Field
 
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import admin, ai, auth, db, lookup, nutrition, publish, recipe_routes, backup_routes, settings
+from . import admin, ai, auth, db, lookup, nutrition, publish, recipe_routes, backup_routes, settings, sync_routes
 
-app = FastAPI(title="openPantry")
+async def _auto_sync():
+    """Optional background recheck so edits in Mealie are picked up without pressing anything."""
+    import asyncio
+    while True:
+        try:
+            mins = max(5, int(settings.get("mealie_sync_minutes") or 15))
+        except ValueError:
+            mins = 15
+        await asyncio.sleep(mins * 60)
+        if settings.get("mealie_auto_sync") != "1":
+            continue
+        try:
+            admin_row = db.connect().execute("select id from users where role='admin' and disabled=0 order by created_at limit 1").fetchone()
+            if admin_row:
+                await asyncio.to_thread(sync_routes.locked_sync, admin_row["id"], False, True)
+        except Exception:
+            pass  # next round tries again; the manual button shows the real error
+
+
+@asynccontextmanager
+async def lifespan(_):
+    import asyncio
+    task = asyncio.create_task(_auto_sync())
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="openPantry", lifespan=lifespan)
 app.add_middleware(SessionMiddleware, secret_key=auth.session_secret(), same_site="lax", max_age=60 * 60 * 24 * 30,
                    https_only=os.environ.get("PANTRY_COOKIE_SECURE", "0") == "1")
 app.include_router(auth.router)
 app.include_router(admin.router)
 app.include_router(publish.router)
 app.include_router(recipe_routes.router)
+app.include_router(sync_routes.router)
 app.include_router(backup_routes.router)
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 

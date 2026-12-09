@@ -28,6 +28,8 @@ create table if not exists recipes (
 create table if not exists recipe_items (
   id text primary key, recipe_id text not null references recipes(id) on delete cascade, position integer not null,
   text text, ingredient_id text, general json, amount real, unit text);
+create table if not exists ingredient_map (
+  owner text not null, key text not null, ingredient_id text not null, primary key (owner, key));
 create index if not exists recipe_items_recipe_idx on recipe_items(recipe_id);
 create index if not exists ingredients_owner_idx on ingredients(owner);
 create table if not exists users (
@@ -49,7 +51,20 @@ def connect():
     c = sqlite3.connect(DB_PATH)
     c.row_factory = sqlite3.Row
     c.executescript(SCHEMA)
+    _migrate_sync(c)
     return c
+
+
+def _migrate_sync(c):
+    """Columns the Mealie sync needs on older databases."""
+    have = {r[1] for r in c.execute("pragma table_info(recipes)")}
+    with c:
+        for col in ("mealie_slug", "mealie_updated", "mealie_hash", "pushed_hash", "sync_state", "sync_note", "synced_at", "on_hash"):
+            if col not in have:
+                c.execute(f"alter table recipes add column {col} text")
+    if "key" not in {r[1] for r in c.execute("pragma table_info(recipe_items)")}:
+        with c:
+            c.execute("alter table recipe_items add column key text")
 
 
 def now():

@@ -1,4 +1,6 @@
 """Recipes: items point at one of your pantry ingredients or a general food, and totals are computed, never typed."""
+import hashlib
+import json
 import re
 
 from . import nutrition
@@ -78,19 +80,63 @@ def per_100_cooked(total, cooked_weight_g):
     return {k: (None if v is None else round(v / cooked_weight_g * 100, 3)) for k, v in total.items()}
 
 
-def parse_mealie(r, ingredients):
-    """Turn one Mealie recipe JSON into a recipe draft with matched pantry ingredients."""
+def line_key(line):
+    """Stable key for an ingredient line, so a match you made once is remembered for every recipe that uses it."""
+    food = ((line.get("food") or {}).get("name") or "").strip()
+    text = food or line.get("display") or line.get("originalText") or line.get("note") or ""
+    return " ".join(sorted({stem(t) for t in tokens(text)}))
+
+
+def parse_mealie(r, ingredients, memory=None):
+    """Turn one Mealie recipe JSON into a recipe draft. Remembered matches win over guessed ones."""
+    memory = memory or {}
+    by_id = {i["id"]: i for i in ingredients}
     items = []
     for n, line in enumerate(r.get("recipeIngredient") or []):
         food = (line.get("food") or {}).get("name") or ""
         unit = (line.get("unit") or {}).get("name") or ""
         text = line.get("display") or line.get("originalText") or " ".join(x for x in [str(line.get("quantity") or ""), unit, food, line.get("note") or ""] if x)
-        m = match(f"{food} {line.get('note') or ''} {text}", ingredients)
+        m = by_id.get(memory.get(line_key(line))) or match(f"{food} {line.get('note') or ''} {text}", ingredients)
         qty = line.get("quantity")
         amount = to_basis(qty, unit, m["basis_unit"]) if m and qty else None
-        items.append({"position": n, "text": text.strip(), "ingredient_id": m["id"] if m else None, "amount": amount, "unit": m["basis_unit"] if m and amount is not None else None})
+        items.append({"position": n, "text": text.strip(), "key": line_key(line), "ingredient_id": m["id"] if m else None,
+                      "amount": amount, "unit": m["basis_unit"] if m and amount is not None else None})
     return {"name": r.get("name") or "Recipe", "servings": _num(r.get("recipeServings") or r.get("recipeYield")) or 1,
             "notes": None, "source": "mealie", "items": items}
+
+
+def ing_hash(r):
+    """Fingerprint of what affects the numbers: servings and the ingredient lines."""
+    lines = [[line.get("quantity"), (line.get("unit") or {}).get("name"), (line.get("food") or {}).get("name"), line.get("note"),
+              line.get("display") or line.get("originalText")] for line in (r.get("recipeIngredient") or [])]
+    return hashlib.sha1(json.dumps([_num(r.get("recipeServings") or r.get("recipeYield")), lines], sort_keys=True).encode()).hexdigest()
+
+
+MEALIE_FIELDS = {"energy": "calories", "protein": "proteinContent", "carbohydrate": "carbohydrateContent", "sugars": "sugarContent",
+                 "fibre": "fiberContent", "fat": "fatContent", "saturated_fat": "saturatedFatContent", "sodium": "sodiumContent"}
+MEALIE_CLEARED = ("cholesterolContent", "transFatContent", "unsaturatedFatContent")
+
+
+def _fmt(v):
+    return None if v is None else (f"{v:.1f}".rstrip("0").rstrip(".") or "0")
+
+
+def nutrition_payload(per_serving):
+    """Mealie's nutrition block (per serving). Values openPantry does not compute are cleared so old scraped numbers cannot linger."""
+    out = {MEALIE_FIELDS[k]: _fmt(per_serving.get(k)) for k in MEALIE_FIELDS}
+    out.update({k: None for k in MEALIE_CLEARED})
+    return out
+
+
+def nutrition_matches(current, payload):
+    """True when Mealie already holds these numbers (strings like '12 g' count as 12)."""
+    current = current or {}
+    for k, want in payload.items():
+        have = _num(current.get(k)) if current.get(k) not in (None, "") else None
+        w = None if want is None else float(want)
+        if (have is None) != (w is None) or (w is not None and abs(have - w) > 0.05):
+            return False
+    return True
 
 
 def _num(v):

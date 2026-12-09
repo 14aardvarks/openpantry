@@ -29,16 +29,16 @@ function draw() {
 function readForm() {
   const rows = [...document.querySelectorAll(".item")].map((el, n) => {
     const base = cur.items[n] || {};
-    return { text: el.querySelector("[data-f=text]").value, ingredient_id: el.querySelector("[data-f=ingredient_id]").value || null,
+    return { text: el.querySelector("[data-f=text]").value, key: base.key || null, ingredient_id: el.querySelector("[data-f=ingredient_id]").value || null,
       general: el.querySelector("[data-f=ingredient_id]").value ? null : base.general || null,
       amount: el.querySelector("[data-f=amount]").value === "" ? null : Number(el.querySelector("[data-f=amount]").value) };
   });
-  return { name: $("[name=name]").value, servings: Number($("[name=servings]").value) || 1, cooked_weight_g: Number($("[name=cooked]").value) || null, source: cur.source || null, items: rows };
+  return { name: $("[name=name]").value, servings: Number($("[name=servings]").value) || 1, cooked_weight_g: Number($("[name=cooked]").value) || null, source: cur.source || null, mealie_slug: cur.mealie_slug || null, items: rows };
 }
 async function refresh() {
   pantry = await api("/api/ingredients");
   const rs = await api("/api/recipes");
-  $("#rlist").innerHTML = rs.map((r) => `<div><a href="#" data-id="${esc(r.id)}">${esc(r.name)}</a> <small>${r.problems.length ? r.problems.length + " to fix" : "ready"}</small></div>`).join("") || "<small>No recipes yet.</small>";
+  $("#rlist").innerHTML = rs.map((r) => `<div><a href="#" data-id="${esc(r.id)}">${esc(r.name)}</a> <small>${r.problems.length ? r.problems.length + " to fix" : "ready"}${r.sync_state ? " · " + esc(r.sync_state) : ""}</small></div>`).join("") || "<small>No recipes yet.</small>";
   window._rs = rs;
 }
 $("#rlist").addEventListener("click", (e) => { const a = e.target.closest("a[data-id]"); if (!a) return; e.preventDefault(); cur = window._rs.find((r) => r.id === a.dataset.id); draw(); });
@@ -84,4 +84,16 @@ $("#mGo").onclick = async () => {
   try { cur = { id: null, ...(await api("/api/mealie/import/" + $("#mSel").value, { method: "POST" })) }; draw(); $("#mMsg").textContent = "Imported as a draft. Fix any lines marked, then Save."; }
   catch (e) { $("#mMsg").textContent = e.message; }
 };
+async function runSync(dry) {
+  $("#sMsg").textContent = dry ? "Checking..." : "Syncing...";
+  try {
+    const r = await api("/api/mealie/sync", { method: "POST", body: JSON.stringify({ dry_run: dry, publish: true }) });
+    const c = Object.entries(r.counts).map(([k, v]) => `${v} ${esc(k)}`).join(", ") || "nothing to do";
+    $("#sMsg").innerHTML = `<b>${dry ? "Preview, nothing written." : "Done."}</b> ${c}` +
+      r.results.filter((x) => x.did.length || x.note).map((x) => `<div>${esc(x.name)}: ${esc(x.state)}${x.did.length ? " (" + esc(x.did.join(", ")) + ")" : ""}${x.note ? " " + esc(x.note) : ""}</div>`).join("");
+    if (!dry) { await refresh(); draw(); }
+  } catch (e) { $("#sMsg").innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+}
+$("#sPrev").onclick = () => runSync(true);
+$("#sGo").onclick = () => runSync(false);
 refresh().then(draw);
