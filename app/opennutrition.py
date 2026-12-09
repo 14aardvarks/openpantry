@@ -194,6 +194,8 @@ def plan_recipe(conn, recipe: dict, items: list[dict], pantry_by_id: dict) -> di
     """Resolve every item to an OpenNutrition food. Unpublished pantry ingredients are reported, not guessed."""
     rows, problems = [], []
     for it in items:
+        if it.get("skip"):
+            continue
         food = None
         if it.get("ingredient_id"):
             ing = pantry_by_id.get(it["ingredient_id"])

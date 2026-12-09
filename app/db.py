@@ -62,9 +62,12 @@ def _migrate_sync(c):
         for col in ("mealie_slug", "mealie_updated", "mealie_hash", "pushed_hash", "sync_state", "sync_note", "synced_at", "on_hash"):
             if col not in have:
                 c.execute(f"alter table recipes add column {col} text")
-    if "key" not in {r[1] for r in c.execute("pragma table_info(recipe_items)")}:
-        with c:
+    icols = {r[1] for r in c.execute("pragma table_info(recipe_items)")}
+    with c:
+        if "key" not in icols:
             c.execute("alter table recipe_items add column key text")
+        if "skip" not in icols:
+            c.execute("alter table recipe_items add column skip integer not null default 0")
 
 
 def now():

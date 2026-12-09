@@ -1,6 +1,5 @@
 """Mealie sync. openPantry owns the nutrition numbers: it reads recipes from Mealie, matches their ingredients to your
 pantry, and writes the computed numbers back to Mealie and into OpenNutrition. It only rechecks what changed."""
-import hashlib
 import json
 import threading
 from datetime import datetime, timezone
@@ -14,16 +13,6 @@ router = APIRouter(prefix="/api/mealie")
 _lock = threading.Lock()
 
 
-def _h(obj):
-    return hashlib.sha1(json.dumps(obj, sort_keys=True, default=str).encode()).hexdigest()
-
-
-def _fingerprint(rec):
-    """Everything that decides what OpenNutrition should hold for this recipe."""
-    return _h([rec["name"], rec["servings"], rec["per_serving"],
-               [[(i.get("general") or {}).get("food_id") or i.get("ingredient_id"), i.get("amount")] for i in rec["items"]]])
-
-
 def _merge(draft, old_items):
     """Keep choices you already made. Same line: keep everything. Same ingredient, new wording: keep the match."""
     by_text = {o["text"]: o for o in old_items}
@@ -33,7 +22,7 @@ def _merge(draft, old_items):
     for it in draft["items"]:
         o = by_text.get(it["text"])
         if o:
-            it.update(ingredient_id=o["ingredient_id"], general=o["general"], amount=o["amount"], unit=o["unit"])
+            it.update(ingredient_id=o["ingredient_id"], general=o["general"], amount=o["amount"], unit=o["unit"], skip=bool(o.get("skip")))
             continue
         o = by_key.get(it["key"])
         if o and not it["ingredient_id"]:
@@ -44,7 +33,7 @@ def _recipe_in(draft, row=None):
     return rr.RecipeIn(name=draft["name"][:200], servings=draft["servings"], source="mealie",
                        cooked_weight_g=row["cooked_weight_g"] if row else None, notes=row["notes"] if row else None,
                        items=[rr.Item(text=i["text"], key=i.get("key"), ingredient_id=i["ingredient_id"], general=i.get("general"),
-                                      amount=i["amount"], unit=i.get("unit")) for i in draft["items"]])
+                                      amount=i["amount"], unit=i.get("unit"), skip=bool(i.get("skip"))) for i in draft["items"]])
 
 
 def run_sync(user, dry_run=True, publish=True):
@@ -105,7 +94,7 @@ def run_sync(user, dry_run=True, publish=True):
             res = {"slug": slug, "name": name, "state": state, "did": did, "note": note}
         else:
             payload = recipes.nutrition_payload(rec["per_serving"])
-            ph, new_stamp = _h(payload), st
+            ph, new_stamp = recipes.digest(payload), st
             need = ph != (row or {}).get("pushed_hash")
             if not need and changed and d is not None and not recipes.nutrition_matches(d.get("nutrition"), payload):
                 need = True  # someone edited the numbers in Mealie, so put ours back
@@ -118,13 +107,13 @@ def run_sync(user, dry_run=True, publish=True):
                 ph = (row or {}).get("pushed_hash")
             state, note = "synced", ""
             on_hash = (row or {}).get("on_hash")
-            if publish and rid and not dry_run and _fingerprint(rec) != on_hash:
+            if publish and rid and not dry_run and recipes.fingerprint(rec) != on_hash:
                 try:
                     out = rr.publish_recipe(rid, user, False)
                     if out["problems"]:
                         note = "OpenNutrition not updated: " + out["problems"][0]
                     else:
-                        on_hash = _fingerprint(rec)
+                        on_hash = recipes.fingerprint(rec)
                         did.append("published to OpenNutrition")
                 except HTTPException as e:
                     note = "OpenNutrition not updated: " + str(e.detail)[:160]

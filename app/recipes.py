@@ -56,6 +56,8 @@ def totals(items, ingredients_by_id):
     seen = {k: False for k in nutrition.KEYS}
     problems = []
     for it in items:
+        if it.get("skip"):
+            continue  # ignored on purpose, such as spices
         src = ingredients_by_id.get(it.get("ingredient_id")) if it.get("ingredient_id") else None
         n = src["nutrients"] if src else (it.get("general") or {}).get("nutrients")
         if not n:
@@ -80,6 +82,9 @@ def per_100_cooked(total, cooked_weight_g):
     return {k: (None if v is None else round(v / cooked_weight_g * 100, 3)) for k, v in total.items()}
 
 
+SKIP = "__skip__"  # stored in the match memory for lines you chose to ignore
+
+
 def line_key(line):
     """Stable key for an ingredient line, so a match you made once is remembered for every recipe that uses it."""
     food = ((line.get("food") or {}).get("name") or "").strip()
@@ -96,6 +101,9 @@ def parse_mealie(r, ingredients, memory=None):
         food = (line.get("food") or {}).get("name") or ""
         unit = (line.get("unit") or {}).get("name") or ""
         text = line.get("display") or line.get("originalText") or " ".join(x for x in [str(line.get("quantity") or ""), unit, food, line.get("note") or ""] if x)
+        if memory.get(line_key(line)) == SKIP:
+            items.append({"position": n, "text": text.strip(), "key": line_key(line), "ingredient_id": None, "amount": None, "unit": None, "skip": True})
+            continue
         m = by_id.get(memory.get(line_key(line))) or match(f"{food} {line.get('note') or ''} {text}", ingredients)
         qty = line.get("quantity")
         amount = to_basis(qty, unit, m["basis_unit"]) if m and qty else None
@@ -137,6 +145,16 @@ def nutrition_matches(current, payload):
         if (have is None) != (w is None) or (w is not None and abs(have - w) > 0.05):
             return False
     return True
+
+
+def digest(obj):
+    return hashlib.sha1(json.dumps(obj, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def fingerprint(rec):
+    """Everything that decides what OpenNutrition should hold for this recipe."""
+    return digest([rec["name"], rec["servings"], rec["per_serving"],
+                   [[(i.get("general") or {}).get("food_id") or i.get("ingredient_id"), i.get("amount")] for i in rec["items"] if not i.get("skip")]])
 
 
 def _num(v):

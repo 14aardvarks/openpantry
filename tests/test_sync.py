@@ -146,3 +146,68 @@ def test_match_you_make_once_is_remembered(env):
     out = by_slug(sync(c))
     assert out["b"]["state"] == "synced"  # matched itself from the remembered choice
     assert out["a"]["state"] == "synced"
+
+
+def _save_recipe(c, amount=100):
+    ing = c.get("/api/ingredients").json()[0]
+    body = {"name": "Dough", "servings": 2, "items": [{"text": "gluten", "ingredient_id": ing["id"], "amount": amount, "unit": "g"}]}
+    r = c.post("/api/recipes", json=body)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_saving_publishes_to_opennutrition(env, monkeypatch):
+    from app import recipe_routes, settings
+    c, m = env
+    calls = []
+    monkeypatch.setattr(recipe_routes, "publish_recipe", lambda rid, user, dry: calls.append(rid) or {"problems": [], "action": "create"})
+    assert _save_recipe(c)["publish"]["status"] == "skipped"  # not connected yet
+    settings.put("opennutrition_dsn", "postgresql://x", secret=True)
+    out = _save_recipe(c)
+    assert out["publish"] == {"status": "published", "action": "create"} and calls == [out["id"]]
+    put = c.put(f"/api/recipes/{out['id']}", json={"name": "Dough", "servings": 2, "items": [{"text": "x", "ingredient_id": None, "amount": 5}]})
+    assert put.json()["publish"]["status"] == "waiting"  # an unmatched line holds it back
+    assert len(calls) == 1
+
+
+def test_publish_failure_does_not_lose_the_save(env, monkeypatch):
+    from fastapi import HTTPException
+    from app import recipe_routes, settings
+    c, m = env
+    settings.put("opennutrition_dsn", "postgresql://x", secret=True)
+    def boom(*a): raise HTTPException(502, "Could not reach the OpenNutrition database")
+    monkeypatch.setattr(recipe_routes, "publish_recipe", boom)
+    out = _save_recipe(c)
+    assert out["publish"]["status"] == "failed" and c.get("/api/recipes").json()[0]["name"] == "Dough"
+
+
+def test_skipped_line_is_ignored_and_remembered(env):
+    c, m = env
+    ing = c.get("/api/ingredients").json()[0]
+    m.add("a", "Dough", 2, [line(100, "g", "vital wheat gluten"), line(1, "tsp", "smoked paprika")])
+    assert by_slug(sync(c))["a"]["state"] == "needs matching"  # the spice has no ingredient yet
+    rec = c.get("/api/recipes").json()[0]
+    items = [{"text": i["text"], "key": i["key"], "ingredient_id": i["ingredient_id"], "amount": i["amount"], "unit": i["unit"],
+              "skip": "paprika" in i["text"]} for i in rec["items"]]
+    saved = c.put(f"/api/recipes/{rec['id']}", json={"name": "Dough", "servings": 2, "mealie_slug": "a", "items": items})
+    assert saved.status_code == 200 and saved.json()["problems"] == []
+    assert by_slug(sync(c))["a"]["state"] == "synced"
+    assert m.recipes["a"]["nutrition"]["proteinContent"] == "40"  # the spice adds nothing and blocks nothing
+    m.add("b", "Rub", 1, [line(50, "g", "vital wheat gluten"), line(2, "tsp", "smoked paprika")])
+    assert by_slug(sync(c))["b"]["state"] == "synced"  # skipped once, skipped everywhere
+    # un-skipping it brings the line back as a problem and forgets the memory
+    rec = [r for r in c.get("/api/recipes").json() if r["name"] == "Rub"][0]
+    items = [{"text": i["text"], "key": i["key"], "ingredient_id": i["ingredient_id"], "amount": i["amount"], "unit": i["unit"], "skip": False} for i in rec["items"]]
+    back = c.put(f"/api/recipes/{rec['id']}", json={"name": "Rub", "servings": 1, "items": items}).json()
+    assert len(back["problems"]) == 1
+
+
+def test_skipped_lines_are_not_published(env):
+    from app import opennutrition as on
+    class Conn:
+        def execute(self, *a, **k):
+            class R:
+                def fetchone(s): return {"id": "f1", "basis_unit": "g"}
+            return R()
+    p = on.plan_recipe(Conn(), {"name": "x", "on_id": None}, [{"text": "salt", "skip": True}, {"text": "g", "general": {"food_id": "f1"}, "amount": 5}], {})
+    assert len(p["rows"]) == 1 and p["problems"] == []

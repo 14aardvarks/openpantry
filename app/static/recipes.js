@@ -11,10 +11,11 @@ let pantry = [], cur = { id: null, items: [] };
 function itemRow(it, n) {
   const opts = '<option value="">General Food Or Unmatched</option>' + pantry.map((p) => `<option value="${esc(p.id)}"${p.id === it.ingredient_id ? " selected" : ""}>${esc(p.name)}${p.brand ? " (" + esc(p.brand) + ")" : ""}</option>`).join("");
   const gen = it.general ? `<small>General: ${esc(it.general.name)}</small>` : "";
-  return `<div class="item" data-n="${n}"><input data-f="text" value="${esc(it.text)}" placeholder="Line from the recipe">
+  return `<div class="item" data-n="${n}"${it.skip ? ' style="opacity:.55"' : ""}><input data-f="text" value="${esc(it.text)}" placeholder="Line from the recipe">
     <select data-f="ingredient_id">${opts}</select>
     <div class="row"><input data-f="amount" type="number" step="any" min="0" value="${it.amount ?? ""}" placeholder="Amount (g or ml)">
-    <input data-f="gsearch" placeholder="Search a general food"><button type="button" data-act="gs" class="btn ghost">Find</button><button type="button" data-act="rm" class="btn ghost">Remove</button></div>
+    <input data-f="gsearch" placeholder="Search a general food"><button type="button" data-act="gs" class="btn ghost">Find</button><button type="button" data-act="rm" class="btn ghost">Remove</button>
+    <label><input type="checkbox" data-f="skip"${it.skip ? " checked" : ""}> Skip (ignore this line)</label></div>
     <div data-r="gres"></div>${gen}</div>`;
 }
 function draw() {
@@ -29,7 +30,7 @@ function draw() {
 function readForm() {
   const rows = [...document.querySelectorAll(".item")].map((el, n) => {
     const base = cur.items[n] || {};
-    return { text: el.querySelector("[data-f=text]").value, key: base.key || null, ingredient_id: el.querySelector("[data-f=ingredient_id]").value || null,
+    return { text: el.querySelector("[data-f=text]").value, key: base.key || null, skip: el.querySelector("[data-f=skip]").checked, ingredient_id: el.querySelector("[data-f=ingredient_id]").value || null,
       general: el.querySelector("[data-f=ingredient_id]").value ? null : base.general || null,
       amount: el.querySelector("[data-f=amount]").value === "" ? null : Number(el.querySelector("[data-f=amount]").value) };
   });
@@ -56,12 +57,15 @@ $("#items").addEventListener("click", async (e) => {
       cur.items[n] = { ...cur.items[n], ingredient_id: null, general: { food_id: f.food_id, name: f.name, nutrients: f.nutrients } }; draw(); };
   } catch (err) { box.innerHTML = `<div class="warn">${esc(err.message)}</div>`; }
 });
+$("#items").addEventListener("change", (e) => { if (e.target.dataset.f === "skip") e.target.closest(".item").style.opacity = e.target.checked ? ".55" : "1"; });
 $("#rf").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
     const body = JSON.stringify(readForm());
     cur = cur.id ? await api("/api/recipes/" + cur.id, { method: "PUT", body }) : await api("/api/recipes", { method: "POST", body });
-    $("#rMsg").textContent = "Saved."; await refresh(); draw();
+    const p = cur.publish;
+    await refresh(); draw();
+    $("#rMsg").innerHTML = "Saved. " + (!p ? "" : p.status === "published" ? `Published to OpenNutrition (${esc(p.action)}).` : `<span class="warn">${esc(p.note)}</span>`);
   } catch (err) { $("#rMsg").innerHTML = `<div class="warn">${esc(err.message)}</div>`; }
 });
 $("#del").onclick = async () => { if (!cur.id || !confirm("Delete this recipe here? OpenNutrition is not touched.")) return; await api("/api/recipes/" + cur.id, { method: "DELETE" }); cur = { id: null, items: [] }; await refresh(); draw(); };

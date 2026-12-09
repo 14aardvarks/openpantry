@@ -14,6 +14,7 @@ router = APIRouter(prefix="/api")
 class Item(BaseModel):
     text: str | None = None
     key: str | None = None
+    skip: bool = False
     ingredient_id: str | None = None
     general: dict | None = None  # {"food_id", "name", "nutrients"}
     amount: float | None = Field(default=None, ge=0)
@@ -41,7 +42,7 @@ def _load(rid, user, full=True):
     if not r:
         raise HTTPException(404, "No such recipe.")
     rec = dict(r)
-    items = [dict(i) | {"general": json.loads(i["general"]) if i["general"] else None}
+    items = [dict(i) | {"general": json.loads(i["general"]) if i["general"] else None, "skip": bool(i["skip"])}
              for i in c.execute("select * from recipe_items where recipe_id=? order by position", (rid,)).fetchall()]
     rec["items"] = items
     t, problems = recipes.totals(items, _pantry(user))
@@ -79,9 +80,9 @@ def _save(rid, r: RecipeIn, user, creating):
         if r.mealie_slug:
             c.execute("update recipes set mealie_slug=? where id=? and mealie_slug is null", (r.mealie_slug, rid))
         for n, it in enumerate(r.items):
-            c.execute("insert into recipe_items (id, recipe_id, position, text, key, ingredient_id, general, amount, unit) values (?,?,?,?,?,?,?,?,?)",
-                      (db.new_id(), rid, n, it.text, it.key, it.ingredient_id, json.dumps(it.general) if it.general else None, it.amount,
-                       it.unit or (pantry[it.ingredient_id]["basis_unit"] if it.ingredient_id else "g")))
+            c.execute("insert into recipe_items (id, recipe_id, position, text, key, ingredient_id, general, amount, unit, skip) values (?,?,?,?,?,?,?,?,?,?)",
+                      (db.new_id(), rid, n, it.text, it.key, None if it.skip else it.ingredient_id, None if it.skip else (json.dumps(it.general) if it.general else None),
+                       None if it.skip else it.amount, it.unit or (pantry[it.ingredient_id]["basis_unit"] if it.ingredient_id else "g"), int(it.skip)))
     return _load(rid, user)
 
 
@@ -90,23 +91,46 @@ def _remember(user, r: RecipeIn):
     c = db.connect()
     with c:
         for it in r.items:
-            if it.key and it.ingredient_id:
+            if not it.key:
+                continue
+            choice = recipes.SKIP if it.skip else it.ingredient_id
+            if choice:
                 c.execute("insert into ingredient_map (owner, key, ingredient_id) values (?,?,?) "
-                          "on conflict(owner, key) do update set ingredient_id=excluded.ingredient_id", (user, it.key, it.ingredient_id))
+                          "on conflict(owner, key) do update set ingredient_id=excluded.ingredient_id", (user, it.key, choice))
+            else:  # un-skipped with nothing chosen yet: forget the old skip
+                c.execute("delete from ingredient_map where owner=? and key=? and ingredient_id=?", (user, it.key, recipes.SKIP))
+
+
+def _autopublish(rid, user):
+    """A saved recipe goes straight into OpenNutrition when it is connected and the recipe is complete."""
+    rec = _load(rid, user)
+    if rec["problems"] or not rec["items"]:
+        return {"status": "waiting", "note": "Some lines still need an ingredient or an amount, so OpenNutrition was not updated."}
+    if not settings.get("opennutrition_dsn"):
+        return {"status": "skipped", "note": "OpenNutrition is not connected."}
+    try:
+        out = publish_recipe(rid, user, False)
+    except HTTPException as e:
+        return {"status": "failed", "note": str(e.detail)[:200]}
+    if out["problems"]:
+        return {"status": "failed", "note": out["problems"][0]}
+    with db.connect() as c:
+        c.execute("update recipes set on_hash=? where id=?", (recipes.fingerprint(rec), rid))
+    return {"status": "published", "action": out["action"]}
 
 
 @router.post("/recipes", status_code=201)
 def create(r: RecipeIn, user: str = Depends(auth.current_user)):
     out = _save(db.new_id(), r, user, True)
     _remember(user, r)
-    return out
+    return out | {"publish": _autopublish(out["id"], user)}
 
 
 @router.put("/recipes/{rid}")
 def update(rid: str, r: RecipeIn, user: str = Depends(auth.current_user)):
     out = _save(rid, r, user, False)
     _remember(user, r)
-    return out
+    return out | {"publish": _autopublish(rid, user)}
 
 
 @router.get("/recipes")
