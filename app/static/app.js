@@ -1,4 +1,4 @@
-import { startScan, stopScan, scanPhoto } from "/static/scan.js";
+import { startScan, stopScan, scanPhoto } from "/static/scan.js?v=2";
 const NUT = [
   ["energy", "Energy (kcal)"], ["protein", "Protein (g)"], ["carbohydrate", "Carbs (g)"], ["sugars", "Sugars (g)"],
   ["fibre", "Fibre (g)"], ["fat", "Fat (g)"], ["saturated_fat", "Saturated Fat (g)"], ["sodium", "Sodium (mg)"],

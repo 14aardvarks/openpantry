@@ -1,4 +1,4 @@
-import { startScan, stopScan, scanPhoto } from "/static/scan.js";
+import { startScan, stopScan, scanPhoto } from "/static/scan.js?v=2";
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 async function api(p, o = {}) {
