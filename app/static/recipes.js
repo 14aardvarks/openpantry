@@ -90,12 +90,15 @@ function itemRow(it, n) {
   const st = it.skip ? "skip" : matched ? "ok" : "";
   const gen = it.general ? `<small class="gen">General food: ${esc(it.general.name)}</small>` : "";
   return `<div class="item line ${st}" data-n="${n}">
-    <div class="ltop"><input data-f="text" value="${esc(it.text)}" placeholder="Line from the recipe"></div>
-    <div class="lctl"><select data-f="ingredient_id">${opts}</select>
+    <input class="ltext" data-f="text" value="${esc(it.text)}" placeholder="Line from the recipe">
+    <div class="lrow"><select data-f="ingredient_id">${opts}</select>
       <input data-f="amount" type="number" step="any" min="0" value="${it.amount ?? ""}" placeholder="g or ml">
-      <label class="skipl"><input type="checkbox" data-f="skip"${it.skip ? " checked" : ""}> Skip (ignore this line)</label>
-      <div class="lbtn"><button type="button" data-act="scan" class="mini">Scan Barcode</button><button type="button" data-act="photo" class="mini">Photo Of Barcode</button><button type="button" data-act="rm" class="mini">Remove</button></div></div>
-    <div class="lgs"><input data-f="gsearch" placeholder="Search a general food"><button type="button" data-act="gs" class="mini">Search</button></div>
+      <button type="button" data-act="scan" class="mini">Scan</button>
+      <label class="skipl"><input type="checkbox" data-f="skip"${it.skip ? " checked" : ""}> Skip</label>
+      <details class="more"><summary>More</summary><div class="mbody">
+        <div class="lgs"><input data-f="gsearch" placeholder="Search a general food"><button type="button" data-act="gs" class="mini">Search</button></div>
+        <div class="lbtn"><button type="button" data-act="photo" class="mini">Photo Of Barcode</button><button type="button" data-act="rm" class="mini">Remove Line</button></div>
+      </div></details></div>
     <div data-r="gres">${found(it)}</div>${gen}</div>`;
 }
 function draw() {

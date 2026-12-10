@@ -9,7 +9,7 @@ from . import auth, db, settings
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(auth.require_admin)])
 
 PLAIN = ["oidc_issuer", "oidc_client_id", "oidc_label", "oidc_admin_group", "oidc_user_group", "oidc_groups_claim",
-         "claude_model", "mealie_url", "mealie_auto_sync", "mealie_sync_minutes", "password_login", "opennutrition_user_email"]
+         "claude_model", "mealie_url", "mealie_auto_sync", "mealie_sync_minutes", "mealie_autofill_foods", "password_login", "opennutrition_user_email"]
 SECRET = ["oidc_client_secret", "claude_key", "usda_api_key", "mealie_token", "opennutrition_dsn"]
 
 

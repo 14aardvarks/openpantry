@@ -20,6 +20,8 @@ def to_basis(amount, unit, basis_unit):
     u = (unit or "").strip().lower().rstrip(".")
     if u in ("", "unit"):
         return None
+    if u.endswith("s") and u not in UNITS_G and u not in UNITS_ML:
+        u = u[:-1]
     table = UNITS_G if basis_unit == "g" else UNITS_ML
     if u in table:
         return round(amount * table[u], 3)
@@ -123,7 +125,7 @@ def parse_mealie(r, ingredients, memory=None):
         qty = line.get("quantity")
         amount = to_basis(qty, unit, m["basis_unit"]) if m and qty else None
         items.append({"position": n, "text": text.strip(), "key": line_key(line), "ingredient_id": m["id"] if m else None,
-                      "amount": amount, "unit": m["basis_unit"] if m and amount is not None else None,
+                      "amount": amount, "unit": m["basis_unit"] if m and amount is not None else None, "_food": food, "_qty": qty, "_unit": unit,
                       "skip": m is None and is_seasoning(f"{food} {text}")})
     return {"name": r.get("name") or "Recipe", "servings": _num(r.get("recipeServings") or r.get("recipeYield")) or 1,
             "notes": None, "source": "mealie", "items": items}
@@ -178,3 +180,47 @@ def _num(v):
         return float(re.findall(r"[\d.]+", str(v))[0])
     except Exception:
         return None
+
+
+def _singular(w):
+    if w.endswith("oes") or w.endswith("ses"):
+        return w[:-2]
+    if w.endswith("ies") and len(w) > 4:
+        return w[:-3] + "y"
+    return stem(w)
+
+
+def food_phrase(line_text, food_name=None):
+    """Words to search general foods with: the Mealie food name when there is one, otherwise the line without amounts and prep words."""
+    base = food_name or line_text or ""
+    words = [_singular(w) for w in re.findall(r"[a-z]+", base.lower()) if w not in STOP and w not in UNIT_WORDS and len(w) > 1]
+    return " ".join(words[-3:]) if not food_name else " ".join(words)
+
+
+UNIT_WORDS = {"tsp", "tbsp", "teaspoon", "teaspoons", "tablespoon", "tablespoons", "cup", "cups", "g", "gram", "grams", "kg", "oz", "ounce",
+              "ounces", "lb", "lbs", "pound", "pounds", "ml", "l", "can", "cans", "clove", "cloves", "pinch", "dash", "plus", "additional",
+              "servings", "serving", "whole", "ripe", "freshly", "ground", "cooked", "raw", "peeled", "drained", "rinsed", "block", "package"}
+
+
+def serving_grams(servings, qty, unit, basis_unit, size_hint=""):
+    """Grams or ml for a counted line (3 sweet potatoes), from the food's own serving sizes. None when it has no usable one."""
+    got = to_basis(qty, unit, basis_unit)
+    if got is not None:
+        return got
+    if not qty:
+        return None
+    u = stem((unit or "").strip().lower())
+    u = {"tablespoon": "tbsp", "teaspoon": "tsp"}.get(u, u)
+    best = None
+    for sv in servings or []:
+        q, label = sv.get("quantity"), (sv.get("label") or "").lower()
+        if not q or sv.get("unit") != basis_unit:
+            continue
+        if u:  # a measured line (2 tbsp): needs a serving of that measure
+            if u in label:
+                return round(qty * q, 3)
+            continue
+        if size_hint and size_hint in label:
+            return round(qty * q, 3)
+        best = best or sv
+    return round(qty * best["quantity"], 3) if best else None

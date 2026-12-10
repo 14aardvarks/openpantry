@@ -243,3 +243,31 @@ def test_seasonings_start_skipped_but_matched_lines_do_not():
         {"display": "1 tsp salt", "quantity": 1, "unit": {"name": "tsp"}, "food": {"name": "salt"}}]}
     items = recipes.parse_mealie(r, pantry)["items"]
     assert [i["skip"] for i in items] == [True, True, False, False, False]
+
+
+def test_whole_foods_match_general_foods_on_import(env, monkeypatch):
+    from app import sync_routes, settings
+    class Cur:
+        def __init__(s, row): s.row = row
+        def fetchone(s): return s.row
+    class OC:
+        def execute(s, sql, args):
+            q = args[0].strip("%")
+            if q == "sweet potato":
+                return Cur({"id": "f1", "name": "Sweet potato, raw", "basis_unit": "g", "nutrients": {"energy": 86, "protein": 1.6},
+                            "servings": [{"unit": "g", "label": "1 medium", "quantity": 130}]})
+            return Cur(None)
+        def close(s): pass
+    monkeypatch.setattr(sync_routes, "_general_conn", lambda: OC())
+    c, m = env
+    m.add("w", "Wedges", 2, [{"quantity": 3, "unit": None, "food": {"name": "sweet potatoes"}, "note": "medium", "display": "3 sweet potatoes medium"},
+                             line(1, "tsp", "salt")])
+    out = by_slug(sync(c))["w"]
+    rec = c.get("/api/recipes").json()[0]
+    sp = [i for i in rec["items"] if "sweet" in i["text"]][0]
+    assert sp["general"]["name"] == "Sweet potato, raw" and sp["general"]["estimate"] and sp["amount"] == 390
+    assert out["state"] == "synced" and rec["problems"] == []
+    # switched off in settings, a new import leaves the line alone
+    settings.put("mealie_autofill_foods", "0")
+    m.add("x", "Wedges 2", 2, [{"quantity": 3, "unit": None, "food": {"name": "sweet potatoes"}, "display": "3 sweet potatoes"}])
+    assert by_slug(sync(c))["x"]["state"] == "needs matching"

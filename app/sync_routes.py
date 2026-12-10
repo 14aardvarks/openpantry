@@ -29,6 +29,44 @@ def _merge(draft, old_items):
             it["ingredient_id"], it["general"] = o["ingredient_id"], o["general"]
 
 
+def _general_conn():
+    return rr._conn()
+
+
+def autofill(draft):
+    """Whole foods with no pantry match get the closest general food (USDA first), flagged as an estimate, so recipes complete themselves."""
+    if settings.get("mealie_autofill_foods") == "0":
+        return 0
+    try:
+        oc = _general_conn()
+    except Exception:
+        return 0
+    n = 0
+    try:
+        for it in draft["items"]:
+            if it.get("skip") or it.get("ingredient_id") or it.get("general"):
+                continue
+            q = recipes.food_phrase(it["text"], it.get("_food"))
+            if len(q) < 2:
+                continue
+            try:
+                f = oc.execute("select id, name, basis_unit, nutrients, servings from foods where status='active' and brand is null and search_text ilike %s "
+                               "order by (source='user') desc, (source='usda') desc, length(name) limit 1", ("%" + q + "%",)).fetchone()
+            except Exception:
+                continue
+            if not f or not f["nutrients"]:
+                continue
+            hint = next((w for w in ("small", "medium", "large") if w in it["text"].lower()), "")
+            it["general"] = {"food_id": str(f["id"]), "name": f["name"], "nutrients": f["nutrients"], "estimate": True}
+            if it.get("amount") is None:
+                it["amount"] = recipes.serving_grams(f.get("servings") or [], it.get("_qty"), it.get("_unit"), f["basis_unit"], hint)
+            it["unit"] = f["basis_unit"] if it.get("amount") is not None else None
+            n += 1
+    finally:
+        oc.close()
+    return n
+
+
 def _recipe_in(draft, row=None):
     return rr.RecipeIn(name=draft["name"][:200], servings=draft["servings"], source="mealie",
                        cooked_weight_g=row["cooked_weight_g"] if row else None, notes=row["notes"] if row else None,
@@ -72,6 +110,8 @@ def run_sync(user, dry_run=True, publish=True):
                 _merge(draft, old)
                 did.append("rechecked after an edit in Mealie")
         if draft is not None:
+            if autofill(draft):
+                did.append("matched whole foods to general foods")
             name = draft["name"]
             if dry_run:
                 total, problems = recipes.totals(draft["items"], pantry)
