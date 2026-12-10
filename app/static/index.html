@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>openPantry</title>
-<link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/pantry.css?v=2">
+<link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/pantry.css?v=4">
 </head>
 <body>
 <header><b>openPantry</b><small>Pantry</small></header>
@@ -75,6 +75,7 @@
       <div class="row">
         <button type="submit" class="btn">Save</button>
         <button type="button" id="clearBtn" class="btn ghost">Start Over</button>
+        <button type="button" id="delIng" class="btn ghost danger" hidden>Delete</button>
       </div>
       <div id="msg"></div>
     </form>
@@ -87,6 +88,6 @@
 </div>
 <script src="/static/vendor/zxing.min.js"></script>
 <script src="/static/tabs.js?v=2"></script>
-<script type="module" src="/static/app.js?v=7"></script>
+<script type="module" src="/static/app.js?v=9"></script>
 </body>
 </html>

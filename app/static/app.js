@@ -79,7 +79,7 @@ function closeSheet() { $("#sheet").hidden = true; document.body.style.overflow 
 function show(v) {
   openSheet();
   VIEWS.forEach((id) => { $("#" + id).hidden = id !== v; });
-  f.hidden = v !== "form"; $("#backOpts").hidden = v === "vOptions";
+  f.hidden = v !== "form"; $("#backOpts").hidden = v === "vOptions"; $("#delIng").hidden = !editing;
   if (v === "vOptions") { $("#formTitle").textContent = "Add Ingredient"; say(""); }
 }
 function clearForm() {
@@ -89,6 +89,13 @@ $("#clearBtn").onclick = () => { clearForm(); $("#msg").textContent = ""; show("
 $("#addBtn").onclick = () => { clearForm(); show("vOptions"); };
 $("#scanTop").onclick = () => { clearForm(); show("vOptions"); $("#scanBtn").click(); };
 $("#sheetClose").onclick = closeSheet;
+$("#delIng").onclick = async () => {
+  if (!editing) return;
+  const name = f.elements["name"].value || "this ingredient";
+  if (!confirm(`Delete ${name}? Recipes that use it will need a new match. This cannot be undone.`)) return;
+  try { await api("/api/ingredients/" + editing, { method: "DELETE" }); closeSheet(); clearForm(); load(); }
+  catch (e) { $("#msg").innerHTML = `<span class="warn">${esc(e.message)}</span>`; }
+};
 $("#backOpts").onclick = () => show("vOptions");
 $("#typeOpen").onclick = () => { show("vType"); $("#typed").focus(); };
 $("#basicOpen").onclick = () => { show("vBasic"); $("#bfQ").focus(); };
@@ -105,12 +112,41 @@ async function load() {
   const rows = await api("/api/ingredients?q=" + encodeURIComponent($("#q").value));
   $("#list").innerHTML = rows.map((r) => {
     const n = r.nutrients;
-    return `<div class="item" data-id="${esc(r.id)}"><b>${esc(r.name)}</b><span class="tag ${r.status}">${r.status}</span>` +
+    return `<div class="srow"><div class="sdel">Delete</div><div class="item" data-id="${esc(r.id)}" data-name="${esc(r.name)}"><b>${esc(r.name)}</b><span class="tag ${r.status}">${r.status}</span>` +
       `<small>${esc(r.brand || "")} ${r.barcodes[0] ? "· " + esc(r.barcodes[0]) : ""}</small>` +
-      `<small>${per(r)}</small></div>`;
+      `<small>${per(r)}</small></div></div>`;
   }).join("") || "<small>Nothing Saved Yet.</small>";
 }
 $("#q").addEventListener("input", load);
+
+// Swipe a pantry row left to delete it.
+{
+  let el = null, x0 = 0, y0 = 0, dx = 0, lock = null;
+  const L = $("#list");
+  L.addEventListener("touchstart", (e) => {
+    el = e.target.closest(".item"); if (!el) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; lock = null; el.style.transition = "none";
+  }, { passive: true });
+  L.addEventListener("touchmove", (e) => {
+    if (!el) return;
+    const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
+    if (!lock && (Math.abs(mx) > 8 || Math.abs(my) > 8)) lock = Math.abs(mx) > Math.abs(my) ? "x" : "y";
+    if (lock !== "x") return;
+    dx = Math.min(0, mx); el.style.transform = `translateX(${dx}px)`;
+  }, { passive: true });
+  L.addEventListener("touchend", async () => {
+    if (!el) return;
+    const it = el; el = null; it.style.transition = "transform .2s";
+    if (lock === "x" && dx < -90) {
+      it.dataset.swiped = "1"; setTimeout(() => delete it.dataset.swiped, 400);
+      it.style.transform = "translateX(-100%)";
+      const name = it.dataset.name || "this ingredient";
+      if (!confirm(`Delete ${name}? Recipes that use it will need a new match. This cannot be undone.`)) { it.style.transform = ""; return; }
+      try { await api("/api/ingredients/" + it.dataset.id, { method: "DELETE" }); load(); }
+      catch (e) { it.style.transform = ""; $("#msg").innerHTML = `<span class="warn">${esc(e.message)}</span>`; }
+    } else { if (lock === "x") { it.dataset.swiped = "1"; setTimeout(() => delete it.dataset.swiped, 400); } it.style.transform = ""; }
+  });
+}
 
 function fillForm(r, per) {
   f.elements["name"].value = r.name || ""; f.brand.value = r.brand || ""; f.barcode.value = r.barcode || (r.barcodes && r.barcodes[0]) || "";
@@ -126,7 +162,7 @@ function fillForm(r, per) {
 }
 
 $("#list").addEventListener("click", async (ev) => {
-  const el = ev.target.closest(".item"); if (!el) return;
+  const el = ev.target.closest(".item"); if (!el || el.dataset.swiped) return;
   const r = await api("/api/ingredients/" + el.dataset.id);
   editing = r.id; $("#formTitle").textContent = "Edit Ingredient";
   fillForm(r, "100"); f.verified.checked = r.status === "verified";

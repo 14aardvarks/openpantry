@@ -19,3 +19,6 @@
 input[hidden]{display:none}
 .micro{margin:12px 0}
 .micro summary{cursor:pointer;color:var(--accent);padding:6px 0}
+.danger{color:#ff7b7b;border-color:#5a2a2a}
+button[hidden],a[hidden]{display:none!important}
+.srow{position:relative;overflow:hidden}.sdel{position:absolute;inset:0;background:#8a2b2b;color:#fff;display:flex;align-items:center;justify-content:flex-end;padding-right:18px;font-weight:600}.srow .item{position:relative;background:var(--bg,#0f1115);touch-action:pan-y}
