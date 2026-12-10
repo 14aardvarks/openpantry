@@ -194,3 +194,26 @@ document.getElementById("restoreIn").addEventListener("change", async (e) => {
   } catch (err) { alert(err.message); }
   e.target.value = "";
 });
+
+
+// ---- basic foods (no barcode) ----
+let bf = [];
+async function bfSearch() {
+  const q = $("#bfQ").value.trim(); if (q.length < 2) return;
+  $("#bfOut").innerHTML = "<small>Searching...</small>";
+  try {
+    bf = await api("/api/foods/search?q=" + encodeURIComponent(q));
+    $("#bfOut").innerHTML = bf.map((f, i) => `<div class="item"><b>${esc(f.name)}</b>${f.brand ? " (" + esc(f.brand) + ")" : ""} <small>${esc(f.source)}${f.nutrients && f.nutrients.energy != null ? ", " + Math.round(f.nutrients.energy) + " kcal per 100 " + esc(f.basis_unit || "g") : ""}</small>
+      <button type="button" class="btn ghost" data-bf="${i}" style="margin-top:6px">Add To Pantry</button></div>`).join("") || "<small>Nothing found.</small>";
+  } catch (e) { $("#bfOut").innerHTML = `<span class="warn">${esc(e.message)}</span>`; }
+}
+$("#bfGo").onclick = bfSearch;
+$("#bfQ").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); bfSearch(); } });
+$("#bfOut").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-bf]"); if (!b) return;
+  const f = bf[b.dataset.bf];
+  try {
+    await api("/api/ingredients", { method: "POST", body: JSON.stringify({ name: f.name, brand: f.brand || null, basis_unit: f.basis_unit || "g", entered_per: "100", values: f.nutrients || {}, source: "opennutrition", verified: false }) });
+    b.textContent = "Added"; b.disabled = true; load();
+  } catch (err) { b.insertAdjacentHTML("afterend", ` <span class="warn">${esc(err.message)}</span>`); }
+});

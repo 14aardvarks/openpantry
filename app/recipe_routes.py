@@ -168,6 +168,7 @@ def delete(rid: str, user: str = Depends(auth.current_user)):
 @router.get("/foods/search")
 def food_search(q: str, user: str = Depends(auth.current_user)):
     """General foods (USDA and others) from OpenNutrition, for lines you have not added to your pantry."""
+    q = recipes.food_phrase(q, q) or q  # plural and prep words out: "sweet potatoes" finds "sweet potato"
     c = _conn()
     try:
         return [{"food_id": str(f["id"]), "name": f["name"], "brand": f["brand"], "source": f["source"],

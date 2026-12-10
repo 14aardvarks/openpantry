@@ -84,6 +84,7 @@ function found(it) {
   return m + `<div class="foundbox"><b>${esc(c.name)}${c.brand ? " (" + esc(c.brand) + ")" : ""}</b> <small>from ${esc(src)}. Not in your pantry yet.</small>
     <div><button type="button" data-act="addfound" class="mini">Add To Pantry And Use</button></div></div>`;
 }
+const guess = (t) => String(t || "").replace(/,.*$/, "").replace(/^[\d\s./\u00bc-\u00be-]+/, "").replace(/^(tsp|tbsp|teaspoons?|tablespoons?|cups?|g|grams?|oz|ounces?|lbs?|pounds?|ml|cans?|cloves?)\b\s*/i, "").replace(/\b(medium|large|small|fresh|chopped|diced|minced|sliced)\b/gi, "").trim();
 const UNITS = ["g", "oz", "lb", "ml", "tsp", "tbsp", "cup", "each"];
 function convNote(it, qv, qu, basis) {
   if (it.skip || qv === "" || qv == null || !(it.ingredient_id || it.general)) return "";
@@ -105,8 +106,8 @@ function itemRow(it, n) {
       <select data-f="qunit" class="unit">${uopts}</select>
       <button type="button" data-act="scan" class="mini">Scan</button>
       <label class="skipl"><input type="checkbox" data-f="skip"${it.skip ? " checked" : ""}> Skip</label>
-      <details class="more"><summary>More</summary><div class="mbody">
-        <div class="lgs"><input data-f="gsearch" placeholder="Search a general food"><button type="button" data-act="gs" class="mini">Search</button></div>
+      <details class="more"${!it.skip && !it.ingredient_id && !it.general ? " open" : ""}><summary>More</summary><div class="mbody">
+        <div class="lgs"><input data-f="gsearch" placeholder="Search basic foods, such as olive oil" value="${esc(it.gq ?? (it.ingredient_id || it.general || it.skip ? "" : guess(it.text)))}"><button type="button" data-act="gs" class="mini">Search</button></div>
         <div class="lbtn"><button type="button" data-act="photo" class="mini">Photo Of Barcode</button><button type="button" data-act="rm" class="mini">Remove Line</button></div>
       </div></details></div>
     <small class="conv" data-r="conv">${convNote(it, qv, qu, basis)}</small>

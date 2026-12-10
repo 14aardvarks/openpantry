@@ -10,6 +10,12 @@
 <header><b>openPantry</b><small>Your Ingredients</small><span id="nav" style="margin-left:auto"><a href="/recipes.html">Recipes</a> <a id="adminLink" href="/admin.html" hidden>Admin</a> <a href="#" id="logout">Sign Out</a></span></header>
 <main>
   <section>
+    <h2>Basic Foods</h2>
+    <div class="note">Raw ingredients without a barcode, such as olive oil, flour or sweet potatoes. Search the USDA data in OpenNutrition and add what you use.</div>
+    <div class="row"><input id="bfQ" placeholder="Search a basic food"><button type="button" id="bfGo" class="btn ghost">Search</button></div>
+    <div id="bfOut"></div>
+  </section>
+  <section>
     <h2 id="formTitle">Add Ingredient</h2>
     <div class="row scanrow">
       <button type="button" id="scanBtn" class="btn">Scan Barcode</button>
