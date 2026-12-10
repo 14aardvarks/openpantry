@@ -1,0 +1,19 @@
+.ptop{display:flex;gap:8px;align-items:center;margin:14px 0}
+.ptop input{flex:1;margin:0}
+.ptop .btn{margin:0;padding:10px 16px}
+.tools{margin:24px 0}
+.tools summary{cursor:pointer;color:var(--muted)}
+.tools .btn{margin:8px 8px 0 0}
+.tools h3{margin:18px 0 6px}
+.sheet-o{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:20;display:flex;justify-content:center;align-items:flex-start;overflow:auto}
+.sheet-o[hidden]{display:none}
+.sheetp{position:relative;width:min(640px,100%);min-height:100%;background:var(--bg);padding:16px 16px 90px;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.sheetp .close{position:absolute;top:12px;right:12px;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer;font-size:15px}
+.sheetp h2{margin:4px 0 14px;padding-right:90px}
+.optbtn{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 10px;color:var(--text);cursor:pointer;font:inherit}
+.optbtn:hover,.optbtn:focus{border-color:var(--accent);outline:none}
+.optbtn b{display:block;font-size:17px}
+.optbtn small{color:var(--muted)}
+#backOpts{margin:10px 0}
+#cam{z-index:40}
+input[hidden]{display:none}

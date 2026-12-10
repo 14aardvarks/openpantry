@@ -34,8 +34,19 @@ def list_all(url, h):
         d = _call("GET", f"{url}/api/recipes", h, params={"page": page, "perPage": 100})
         out += d.get("items", [])
         if page >= int(d.get("total_pages") or 1) or not d.get("items"):
-            return out
+            return _only_mine(url, h, out)
         page += 1
+
+
+def _only_mine(url, h, items):
+    """Mealie lists every recipe in the household. Keep the ones created by the user the API token belongs to."""
+    if settings.get("mealie_only_mine") == "0":
+        return items
+    try:
+        me = _call("GET", f"{url}/api/users/self", h).get("id")
+    except HTTPException:
+        return items
+    return [i for i in items if not me or not i.get("userId") or i.get("userId") == me]
 
 
 def detail(url, h, slug):

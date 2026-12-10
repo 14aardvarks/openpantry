@@ -53,14 +53,31 @@ f.addEventListener("submit", async (ev) => {
   try {
     const r = await api(editing ? `/api/ingredients/${editing}` : "/api/ingredients", { method: editing ? "PUT" : "POST", body: JSON.stringify(payload()) });
     m.innerHTML = `<span class="ok">Saved ${esc(r.name)}.</span>`;
-    clearForm(); load();
+    clearForm(); load(); closeSheet();
   } catch (e) { m.innerHTML = `<span class="warn">${esc(e.message)}</span>`; }
 });
 
+const VIEWS = ["vOptions", "vType", "vBasic", "vDescribe"];
+function openSheet() { $("#sheet").hidden = false; document.body.style.overflow = "hidden"; }
+function closeSheet() { $("#sheet").hidden = true; document.body.style.overflow = ""; stopScan(); }
+function show(v) {
+  openSheet();
+  VIEWS.forEach((id) => { $("#" + id).hidden = id !== v; });
+  f.hidden = v !== "form"; $("#backOpts").hidden = v === "vOptions";
+  if (v === "vOptions") { $("#formTitle").textContent = "Add Ingredient"; say(""); }
+}
 function clearForm() {
   f.reset(); editing = null; $("#formTitle").textContent = "Add Ingredient"; $("#preview").textContent = "";
 }
-$("#clearBtn").onclick = () => { clearForm(); $("#msg").textContent = ""; };
+$("#clearBtn").onclick = () => { clearForm(); $("#msg").textContent = ""; show("vOptions"); };
+$("#addBtn").onclick = () => { clearForm(); show("vOptions"); };
+$("#scanTop").onclick = () => { clearForm(); show("vOptions"); $("#scanBtn").click(); };
+$("#sheetClose").onclick = closeSheet;
+$("#backOpts").onclick = () => show("vOptions");
+$("#typeOpen").onclick = () => { show("vType"); $("#typed").focus(); };
+$("#basicOpen").onclick = () => { show("vBasic"); $("#bfQ").focus(); };
+$("#descOpen").onclick = () => show("vDescribe");
+$("#handBtn").onclick = () => { clearForm(); show("form"); f.elements["name"].focus(); };
 
 async function load() {
   const rows = await api("/api/ingredients?q=" + encodeURIComponent($("#q").value));
@@ -79,7 +96,7 @@ function fillForm(r, per) {
   f.entered_per.value = per;
   const vals = r.values || r.nutrients || {};
   for (const [k] of NUT) f.elements["n_" + k].value = vals[k] ?? "";
-  preview(); window.scrollTo({ top: 0, behavior: "smooth" });
+  preview(); show("form");
 }
 
 $("#list").addEventListener("click", async (ev) => {
@@ -109,6 +126,7 @@ async function lookupCode(code) {
     }
   } catch (e) {
     if (e.status !== 422) f.barcode.value = code;
+    show(e.status === 422 ? "vType" : "form");
     say(`<span class="warn">${esc(e.message)}</span>`);
   }
 }

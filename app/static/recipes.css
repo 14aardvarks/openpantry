@@ -79,3 +79,20 @@ header a{color:var(--accent);text-decoration:none;font-size:14px}
 .foundbox{margin-top:8px;padding:10px;border:1px solid var(--accent);border-radius:10px}
 .foundbox small{color:var(--muted)}
 .foundbox button{margin-top:8px}
+
+.bar select{margin:0;width:auto;padding:9px 10px}
+@media(max-width:640px){
+  .cards{grid-template-columns:repeat(2,1fr);gap:10px}
+  .cbody{padding:8px 10px 10px}
+  .cbody h3{font-size:14px;margin-bottom:6px}
+  .meta{margin-bottom:6px}
+  .mac{font-size:12px;flex-basis:100%}
+  .pill{font-size:11px;padding:2px 8px}
+  .cbody small{font-size:12px}
+  .thumb{aspect-ratio:4/3}
+  .chips{flex-wrap:wrap}
+  .bar{gap:8px}
+  .bar select{flex:1 1 90px;min-width:0}
+  .bar .btn{padding:8px 12px;font-size:14px}
+  .chips button{padding:6px 12px;font-size:13px}
+}

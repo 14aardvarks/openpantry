@@ -35,7 +35,9 @@ class FakeMealie:
                 headers = {"content-type": "image/webp"}
             return P()
         if method == "GET" and path == "recipes":
-            out = {"page": 1, "total_pages": 1, "items": [{k: r[k] for k in ("id", "image", "slug", "name", "updatedAt")} for r in self.recipes.values()]}
+            out = {"page": 1, "total_pages": 1, "items": [{k: r[k] for k in ("id", "image", "slug", "name", "updatedAt", "userId") if k in r} for r in self.recipes.values()]}
+        elif method == "GET" and path == "users/self":
+            out = {"id": "me"}
         elif method == "GET" and path.startswith("recipes/"):
             out = self.recipes[path.split("/")[1]]
         elif method == "GET" and path == "organizers/tags":
@@ -288,3 +290,15 @@ def test_units_are_editable_and_converted(env):
     assert recipes.convert(2, "tbsp", "g", 15, "1 tbsp (15 mL)") == 30
     assert recipes.convert(3, "each", "g", None, None, [{"unit": "g", "label": "1 medium", "quantity": 130}]) == 390
     assert recipes.normalize_unit("Tablespoons") == "tbsp" and recipes.normalize_unit("clove") is None
+
+
+def test_only_my_recipes_are_pulled(env):
+    from app import settings
+    c, m = env
+    m.add("mine", "Mine", 1, [line(10, "g", "vital wheat gluten")])
+    m.add("theirs", "Theirs", 1, [line(10, "g", "vital wheat gluten")])
+    m.recipes["mine"]["userId"] = "me"; m.recipes["theirs"]["userId"] = "other"
+    out = by_slug(sync(c))
+    assert "mine" in out and "theirs" not in out
+    settings.put("mealie_only_mine", "0")
+    assert "theirs" in by_slug(sync(c))

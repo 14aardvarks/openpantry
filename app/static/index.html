@@ -4,38 +4,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>openPantry</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/pantry.css?v=1">
 </head>
 <body>
-<header><b>openPantry</b><small>Your Ingredients</small></header>
+<header><b>openPantry</b><small>Pantry</small></header>
 <main>
-  <section>
-    <h2>Basic Foods</h2>
-    <div class="note">Raw ingredients without a barcode, such as olive oil, flour or sweet potatoes. Search the USDA data in OpenNutrition and add what you use.</div>
-    <div class="row"><input id="bfQ" placeholder="Search a basic food"><button type="button" id="bfGo" class="btn ghost">Search</button></div>
-    <div id="bfOut"></div>
-  </section>
-  <section>
+  <div class="ptop">
+    <input id="q" type="search" placeholder="Search Name, Brand Or Barcode">
+    <button type="button" id="scanTop" class="btn">Scan</button>
+    <button type="button" id="addBtn" class="btn ghost">Add</button>
+  </div>
+  <div id="list"></div>
+  <details class="tools">
+    <summary>Backup And Publishing</summary>
+    <a class="btn ghost" href="/api/export" download="openpantry-export.json">Export Everything</a>
+    <label class="btn ghost" style="display:inline-block">Restore From Export<input type="file" id="restoreIn" accept="application/json" hidden></label>
+    <h3>Publish To OpenNutrition</h3>
+    <div class="note">Only ingredients marked as checked are published. Preview first, nothing changes until you publish.</div>
+    <div class="row"><button type="button" id="pubPreview" class="btn ghost">Preview</button><button type="button" id="pubGo" class="btn">Publish</button></div>
+    <div id="pubOut" class="note"></div>
+  </details>
+</main>
+
+<div id="sheet" class="sheet-o" hidden>
+  <div class="sheetp">
+    <button type="button" id="sheetClose" class="close">Close</button>
     <h2 id="formTitle">Add Ingredient</h2>
-    <div class="row scanrow">
-      <button type="button" id="scanBtn" class="btn">Scan Barcode</button>
-      <button type="button" id="photoBtn" class="btn ghost">Photo Of Barcode</button>
+    <div id="vOptions" class="opts">
+      <button type="button" id="scanBtn" class="optbtn"><b>Scan Barcode</b><small>Use the camera</small></button>
+      <button type="button" id="photoBtn" class="optbtn"><b>Photo Of Barcode</b><small>Take or pick a picture of the bars</small></button>
       <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
-    </div>
-    <div class="row">
-      <label>Or Type The Barcode<input id="typed" inputmode="numeric" placeholder="Digits under the bars"></label>
-      <button type="button" id="typedBtn" class="btn ghost" style="align-self:end">Look Up</button>
-    </div>
-    <div id="claudeBox" hidden>
-      <div class="row">
-        <button type="button" id="labelBtn" class="btn ghost">Read Label With Claude</button>
+      <button type="button" id="typeOpen" class="optbtn"><b>Type The Barcode</b><small>The digits under the bars</small></button>
+      <button type="button" id="basicOpen" class="optbtn"><b>Search Basic Foods</b><small>Olive oil, flour, produce. No barcode needed</small></button>
+      <div id="claudeBox" hidden>
+        <button type="button" id="labelBtn" class="optbtn"><b>Read Label With Claude</b><small>Photo of the nutrition label</small></button>
         <input type="file" id="labelIn" accept="image/*" capture="environment" hidden>
+        <button type="button" id="descOpen" class="optbtn"><b>Describe It To Claude</b><small>Claude drafts an estimate you then check</small></button>
       </div>
-      <label>Or Describe It<textarea id="descText" rows="2" placeholder="Firm tofu, extra firm, 14 oz block"></textarea></label>
+      <button type="button" id="handBtn" class="optbtn"><b>Enter By Hand</b><small>Type the name and label values yourself</small></button>
+    </div>
+    <div id="vType" hidden>
+      <div class="row"><label>Barcode<input id="typed" inputmode="numeric" placeholder="Digits under the bars"></label>
+      <button type="button" id="typedBtn" class="btn ghost" style="align-self:end">Look Up</button></div>
+    </div>
+    <div id="vBasic" hidden>
+      <div class="note">Search the USDA data in OpenNutrition and add what you use.</div>
+      <div class="row"><input id="bfQ" placeholder="Search a basic food"><button type="button" id="bfGo" class="btn ghost">Search</button></div>
+      <div id="bfOut"></div>
+    </div>
+    <div id="vDescribe" hidden>
+      <label>Describe It<textarea id="descText" rows="2" placeholder="Firm tofu, extra firm, 14 oz block"></textarea></label>
       <button type="button" id="descBtn" class="btn ghost">Draft With Claude</button>
     </div>
+    <button type="button" id="backOpts" class="mini" hidden>All Options</button>
     <div id="lookupMsg" class="note" hidden></div>
-    <form id="f" autocomplete="off">
+    <form id="f" autocomplete="off" hidden>
       <label>Name<input name="name" required></label>
       <label>Brand<input name="brand"></label>
       <label>Barcode<input name="barcode" inputmode="numeric"></label>
@@ -52,25 +75,12 @@
       <label class="check"><input type="checkbox" name="verified"> I Checked These Numbers Against The Label</label>
       <div class="row">
         <button type="submit" class="btn">Save</button>
-        <button type="button" id="clearBtn" class="btn ghost">Clear</button>
+        <button type="button" id="clearBtn" class="btn ghost">Start Over</button>
       </div>
       <div id="msg"></div>
     </form>
-  </section>
-  <section>
-    <h2>Pantry</h2>
-    <input id="q" placeholder="Search Name, Brand Or Barcode">
-    <div id="list"></div>
-    <a class="btn ghost" href="/api/export" download="openpantry-export.json">Export Everything</a>
-    <label class="btn ghost" style="display:inline-block">Restore From Export<input type="file" id="restoreIn" accept="application/json" hidden></label>
-  </section>
-</main>
-<section class="wrap">
-  <h2>Publish To OpenNutrition</h2>
-  <div class="note">Only ingredients marked as checked are published. Preview first, nothing changes until you publish.</div>
-  <div class="row"><button type="button" id="pubPreview" class="btn ghost">Preview</button><button type="button" id="pubGo" class="btn">Publish</button></div>
-  <div id="pubOut" class="note"></div>
-</section>
+  </div>
+</div>
 <div id="cam" hidden>
   <video id="vid" playsinline muted></video>
   <div class="frame"></div>
@@ -78,6 +88,6 @@
 </div>
 <script src="/static/vendor/zxing.min.js"></script>
 <script src="/static/tabs.js?v=2"></script>
-<script type="module" src="/static/app.js"></script>
+<script type="module" src="/static/app.js?v=2"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>openPantry Recipes</title>
-<link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/recipes.css?v=11"></head>
+<link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/recipes.css?v=12"></head>
 <body>
 <header><b>openPantry</b><small>Recipes</small></header>
 <main class="rwide">
@@ -11,7 +11,9 @@
       <button type="button" data-f="all" class="on">All</button>
       <button type="button" data-f="need">Needs Matching</button>
       <button type="button" data-f="done">Ready</button>
+      <button type="button" data-f="synced">Synced</button>
     </div>
+    <select id="sort" aria-label="Sort recipes"><option value="name">A To Z</option><option value="need">Most To Match</option><option value="new">Newest</option></select>
     <button class="btn ghost" id="newR" type="button">New Recipe</button>
     <button class="btn" id="sGo" type="button">Sync Now</button>
   </div>
@@ -45,5 +47,5 @@
 </div>
 <script src="/static/vendor/zxing.min.js"></script>
 <script src="/static/tabs.js?v=2"></script>
-<script type="module" src="/static/recipes.js?v=11"></script>
+<script type="module" src="/static/recipes.js?v=12"></script>
 </body></html>

@@ -7,7 +7,7 @@ async function api(p, o = {}) {
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
   return r.status === 204 ? null : r.json();
 }
-let pantry = [], rs = [], cur = { id: null, items: [] }, filter = "all", query = "";
+let pantry = [], rs = [], cur = { id: null, items: [] }, filter = "all", query = "", sortBy = "name";
 
 // ---- cards ----
 const photo = (r) => (r.mealie_id ? `/api/mealie/image/${encodeURIComponent(r.id)}?v=${encodeURIComponent(r.mealie_image || "")}` : "");
@@ -32,8 +32,10 @@ function card(r) {
 }
 function drawCards() {
   const q = query.trim().toLowerCase();
-  const list = rs.filter((r) => (!q || (r.name || "").toLowerCase().includes(q)) &&
-    (filter === "all" || (filter === "need" ? r.problems.length > 0 : r.problems.length === 0 && r.items.length > 0)));
+  const ok = (r) => filter === "all" || (filter === "need" ? r.problems.length > 0 : filter === "synced" ? r.sync_state === "synced" && !r.problems.length : r.problems.length === 0 && r.items.length > 0);
+  const by = { name: (a, b) => (a.name || "").localeCompare(b.name || ""), need: (a, b) => b.problems.length - a.problems.length || (a.name || "").localeCompare(b.name || ""),
+    new: (a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")) };
+  const list = rs.filter((r) => (!q || (r.name || "").toLowerCase().includes(q)) && ok(r)).sort(by[sortBy] || by.name);
   $("#cards").innerHTML = list.map(card).join("") || `<div class="empty">${rs.length ? "No recipes match." : "No recipes yet. Add one in Mealie and it appears here within a few minutes, or press Sync Now."}</div>`;
 }
 async function refresh() {
@@ -47,6 +49,7 @@ async function refresh() {
 }
 $("#cards").addEventListener("click", (e) => { const c = e.target.closest(".card"); if (c) openPanel(rs.find((r) => r.id === c.dataset.id)); });
 $("#cards").addEventListener("keydown", (e) => { if (e.key === "Enter") { const c = e.target.closest(".card"); if (c) openPanel(rs.find((r) => r.id === c.dataset.id)); } });
+$("#sort").addEventListener("change", (e) => { sortBy = e.target.value; drawCards(); });
 $("#q").addEventListener("input", (e) => { query = e.target.value; drawCards(); });
 $("#chips").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
