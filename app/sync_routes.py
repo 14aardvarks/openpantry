@@ -4,7 +4,7 @@ import json
 import threading
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
 from . import auth, db, mealie_sync as ms, recipes, recipe_routes as rr, settings
@@ -120,8 +120,8 @@ def run_sync(user, dry_run=True, publish=True):
             res = {"slug": slug, "name": name, "state": state, "did": did, "note": note}
         if not dry_run and rid:
             with db.connect() as cx:
-                cx.execute("update recipes set mealie_slug=?, mealie_updated=?, mealie_hash=?, pushed_hash=?, on_hash=?, sync_state=?, sync_note=?, synced_at=? where id=?",
-                           (slug, new_stamp if res["state"] == "synced" else st, mealie_hash, ph if res["state"] == "synced" else (row or {}).get("pushed_hash"),
+                cx.execute("update recipes set mealie_id=coalesce(?, mealie_id), mealie_image=coalesce(?, mealie_image), mealie_slug=?, mealie_updated=?, mealie_hash=?, pushed_hash=?, on_hash=?, sync_state=?, sync_note=?, synced_at=? where id=?",
+                           (s.get("id"), s.get("image"), slug, new_stamp if res["state"] == "synced" else st, mealie_hash, ph if res["state"] == "synced" else (row or {}).get("pushed_hash"),
                             on_hash if res["state"] == "synced" else (row or {}).get("on_hash"), res["state"], res["note"], db.now(), rid))
         return res
 
@@ -169,3 +169,16 @@ def sync(body: SyncIn, user: str = Depends(auth.current_user)):
 @router.get("/sync/last")
 def last(user: str = Depends(auth.current_user)):
     return json.loads(settings.get("mealie_last_sync") or "null")
+
+
+@router.get("/image/{rid}")
+def image(rid: str, user: str = Depends(auth.current_user)):
+    """The recipe's Mealie photo, passed straight through so nothing is copied here."""
+    row = db.connect().execute("select mealie_id from recipes where id=? and owner=?", (rid, user)).fetchone()
+    if not row or not row["mealie_id"]:
+        raise HTTPException(404, "No photo.")
+    url, h = ms.conn()
+    got = ms.media(url, h, row["mealie_id"])
+    if not got:
+        raise HTTPException(404, "No photo.")
+    return Response(got[0], media_type=got[1], headers={"Cache-Control": "private, max-age=86400"})

@@ -59,7 +59,7 @@ def _migrate_sync(c):
     """Columns the Mealie sync needs on older databases."""
     have = {r[1] for r in c.execute("pragma table_info(recipes)")}
     with c:
-        for col in ("mealie_slug", "mealie_updated", "mealie_hash", "pushed_hash", "sync_state", "sync_note", "synced_at", "on_hash"):
+        for col in ("mealie_slug", "mealie_updated", "mealie_hash", "pushed_hash", "sync_state", "sync_note", "synced_at", "on_hash", "mealie_id", "mealie_image"):
             if col not in have:
                 c.execute(f"alter table recipes add column {col} text")
     icols = {r[1] for r in c.execute("pragma table_info(recipe_items)")}

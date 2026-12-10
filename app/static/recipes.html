@@ -1,35 +1,42 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>openPantry Recipes</title><link rel="stylesheet" href="/static/style.css"></head>
+<title>openPantry Recipes</title>
+<link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/recipes.css"></head>
 <body>
 <header><b>openPantry</b><small>Recipes</small><a href="/" style="margin-left:auto">Pantry</a></header>
-<main>
-<section>
-  <h2>Recipes</h2>
-  <div id="rlist"></div>
-  <button class="btn ghost" id="newR" type="button">New Recipe</button>
-  <h3>Import From Mealie</h3>
-  <div class="row"><select id="mSel"><option value="">Load Recipes...</option></select><button class="btn ghost" id="mGo" type="button">Import</button></div>
-  <div id="mMsg" class="note"></div>
-  <h3>Sync With Mealie</h3>
-  <small>Imports new recipes, rechecks edited ones, and writes the numbers back to Mealie and OpenNutrition. Recipes with unmatched lines are left alone.</small>
-  <div class="row"><button class="btn ghost" id="sPrev" type="button">Preview Sync</button><button class="btn" id="sGo" type="button">Sync Now</button></div>
+<main class="rwide">
+  <div class="bar">
+    <input id="q" type="search" placeholder="Search recipes">
+    <div class="chips" id="chips">
+      <button type="button" data-f="all" class="on">All</button>
+      <button type="button" data-f="need">Needs Matching</button>
+      <button type="button" data-f="done">Ready</button>
+    </div>
+    <button class="btn ghost" id="newR" type="button">New Recipe</button>
+    <button class="btn" id="sGo" type="button">Sync Now</button>
+  </div>
   <div id="sMsg" class="note"></div>
-</section>
-<section>
-  <h2 id="eTitle">Recipe</h2>
-  <form id="rf" autocomplete="off">
-    <label>Name<input name="name" required></label>
-    <div class="row"><label>Servings<input name="servings" type="number" step="any" min="0.01" value="1"></label>
-    <label>Cooked Weight (g)<input name="cooked" type="number" step="any" min="0"></label></div>
-    <div id="items"></div>
-    <button class="btn ghost" id="addItem" type="button">Add Ingredient Line</button>
-    <div class="row"><button class="btn" type="submit">Save</button><button class="btn ghost" id="del" type="button">Delete</button></div>
-  </form>
-  <div id="totals" class="note"></div>
-  <div class="row"><button class="btn ghost" id="pPrev" type="button">Preview Publish</button><button class="btn" id="pGo" type="button">Publish To OpenNutrition</button></div>
-  <div id="rMsg" class="note"></div>
-</section>
+  <div id="cards" class="cards"></div>
 </main>
+
+<div id="panel" class="panel" hidden>
+  <div class="sheet">
+    <div class="banner" id="banner" hidden></div>
+    <button class="close" id="closeP" type="button">Close</button>
+    <div class="sbody">
+      <h2 id="eTitle">Recipe</h2>
+      <div class="stats" id="totals"></div>
+      <form id="rf" autocomplete="off">
+        <label>Name<input name="name" required></label>
+        <div class="row"><label>Servings<input name="servings" type="number" step="any" min="0.01" value="1"></label>
+        <label>Cooked Weight (g)<input name="cooked" type="number" step="any" min="0"></label></div>
+        <div id="items"></div>
+        <button class="btn ghost" id="addItem" type="button">Add Ingredient Line</button>
+        <div class="actions"><button class="btn" type="submit">Save</button><button class="btn ghost" id="pGo" type="button">Publish To OpenNutrition</button><button class="btn ghost" id="del" type="button">Delete</button></div>
+      </form>
+      <div id="rMsg" class="note"></div>
+    </div>
+  </div>
+</div>
 <script type="module" src="/static/recipes.js"></script>
 </body></html>

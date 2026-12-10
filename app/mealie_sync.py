@@ -59,3 +59,14 @@ def push(url, h, slug, d, payload, tag):
     if isinstance(d.get("settings"), dict):
         body["settings"] = {**d["settings"], "showNutrition": True}
     return _call("PATCH", f"{url}/api/recipes/{slug}", h, json=body)
+
+
+def media(url, h, mealie_id):
+    """A recipe photo, streamed from Mealie on request and never stored here. None when Mealie has no photo."""
+    try:
+        r = httpx.request("GET", f"{url}/api/media/recipes/{mealie_id}/images/min-original.webp", headers=h, timeout=20)
+    except Exception:
+        return None
+    if r.status_code != 200 or not r.content:
+        return None
+    return r.content, r.headers.get("content-type", "image/webp")

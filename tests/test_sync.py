@@ -18,7 +18,7 @@ class FakeMealie:
 
     def add(self, slug, name, servings, lines):
         self.n += 1
-        self.recipes[slug] = {"slug": slug, "name": name, "recipeServings": servings, "recipeIngredient": lines, "nutrition": {"calories": "999"},
+        self.recipes[slug] = {"id": f"id-{slug}", "image": "v1", "slug": slug, "name": name, "recipeServings": servings, "recipeIngredient": lines, "nutrition": {"calories": "999"},
                               "tags": [], "settings": {"showNutrition": False}, "updatedAt": f"t{self.n}"}
 
     def edit(self, slug, **kw):
@@ -28,8 +28,14 @@ class FakeMealie:
     def request(self, method, url, headers=None, timeout=None, params=None, json=None):
         path = url.split("/api/")[1]
         out = None
+        if path.startswith("media/recipes/"):
+            class P:
+                status_code = 200 if "id-photo" in path else 404
+                content = b"IMGDATA" if "id-photo" in path else b""
+                headers = {"content-type": "image/webp"}
+            return P()
         if method == "GET" and path == "recipes":
-            out = {"page": 1, "total_pages": 1, "items": [{k: r[k] for k in ("slug", "name", "updatedAt")} for r in self.recipes.values()]}
+            out = {"page": 1, "total_pages": 1, "items": [{k: r[k] for k in ("id", "image", "slug", "name", "updatedAt")} for r in self.recipes.values()]}
         elif method == "GET" and path.startswith("recipes/"):
             out = self.recipes[path.split("/")[1]]
         elif method == "GET" and path == "organizers/tags":
@@ -211,3 +217,16 @@ def test_skipped_lines_are_not_published(env):
             return R()
     p = on.plan_recipe(Conn(), {"name": "x", "on_id": None}, [{"text": "salt", "skip": True}, {"text": "g", "general": {"food_id": "f1"}, "amount": 5}], {})
     assert len(p["rows"]) == 1 and p["problems"] == []
+
+
+def test_photo_is_passed_through_from_mealie(env):
+    c, m = env
+    m.add("photo", "Pretty", 2, [line(100, "g", "vital wheat gluten")])
+    m.add("nophoto", "Plain", 2, [line(100, "g", "vital wheat gluten")])
+    sync(c)
+    recs = {r["name"]: r for r in c.get("/api/recipes").json()}
+    assert recs["Pretty"]["mealie_id"] == "id-photo" and recs["Pretty"]["mealie_image"] == "v1"
+    ok = c.get(f"/api/mealie/image/{recs['Pretty']['id']}")
+    assert ok.status_code == 200 and ok.content == b"IMGDATA" and ok.headers["content-type"] == "image/webp"
+    assert c.get(f"/api/mealie/image/{recs['Plain']['id']}").status_code == 404  # Mealie has no photo, the page shows a placeholder
+    assert c.get("/api/mealie/image/nope").status_code == 404

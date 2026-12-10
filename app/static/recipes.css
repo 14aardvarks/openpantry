@@ -1,0 +1,64 @@
+main.rwide{max-width:1100px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0}
+.bar input[type=search]{flex:1 1 220px;margin:0}
+.bar .btn{margin:0;padding:10px 16px}
+.chips{display:flex;gap:6px}
+.chips button{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer}
+.chips button.on{background:var(--accent);border-color:var(--accent);color:#0b1020;font-weight:700}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column}
+.card:hover,.card:focus{border-color:var(--accent);outline:none}
+.thumb{position:relative;aspect-ratio:16/10;background:linear-gradient(135deg,#232a36,#171b22)}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;margin:0;border:0;border-radius:0}
+.thumb .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:42px;font-weight:700;color:#3a4352}
+.cbody{padding:12px 14px 14px}
+.cbody h3{margin:0 0 8px;font-size:17px;line-height:1.3}
+.cbody small{color:var(--muted);font-size:13px}
+.meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.mac{color:var(--muted);font-size:13px}
+.pill{font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px}
+.pill.amber{background:#3a2f12;color:var(--warn)}
+.pill.green{background:#123424;color:var(--ok)}
+.pill.blue{background:#16283f;color:var(--accent)}
+.pill.grey{background:#232a36;color:var(--muted)}
+.bar2{height:5px;background:#232a36;border-radius:3px;overflow:hidden;margin-bottom:6px}
+.bar2 i{display:block;height:100%;background:var(--ok)}
+.empty{color:var(--muted);padding:40px 0;text-align:center}
+
+body.noscroll{overflow:hidden}
+.panel{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:20;display:flex;justify-content:flex-end}
+.panel[hidden]{display:none}
+.sheet{width:min(720px,100%);background:var(--bg);overflow:auto;border-left:1px solid var(--line)}
+.banner{position:relative;aspect-ratio:16/6;background:linear-gradient(135deg,#232a36,#171b22)}
+.banner img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;margin:0;border:0;border-radius:0}
+.banner[hidden]{display:none}
+.close{position:absolute;top:10px;right:10px;z-index:2;background:rgba(14,17,22,.85);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer;font-size:15px}
+.sbody{padding:14px 16px 80px}
+.sbody h2{margin:6px 0 12px;font-size:22px}
+.stats{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;color:var(--muted)}
+.stat b{display:block;color:var(--text);font-size:17px}
+.sbody .row label{margin:6px 0}
+
+.line{border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:10px;padding:10px;margin:10px 0;background:var(--card);cursor:default}
+.line.ok{border-left-color:var(--ok)}
+.line.skip{border-left-color:#4a5363;opacity:.6}
+.line input,.line select{margin:0}
+.ltop{margin-bottom:8px}
+.lctl{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center}
+.lctl .skipl{display:flex;gap:6px;align-items:center;margin:0;color:var(--text)}
+.lctl .skipl input{width:auto}
+.lbtn{display:flex;justify-content:flex-end}
+.mini{background:transparent;border:1px solid var(--line);color:var(--accent);border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer}
+.lgs{display:flex;gap:8px;margin-top:8px}
+.lgs input{flex:1}
+.gen{color:var(--ok);display:block;margin-top:6px}
+.line [data-r=gres] a{color:var(--accent)}
+.line [data-r=gres]>div{padding:6px 0;border-top:1px solid var(--line)}
+.actions{display:flex;gap:10px;margin-top:14px}
+.actions .btn{margin:0;flex:1}
+#rMsg:empty,#sMsg:empty{display:none}
+
+header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+header small{display:inline}
+header a{color:var(--accent);text-decoration:none;font-size:14px}
