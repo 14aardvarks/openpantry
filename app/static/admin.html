@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>openPantry Admin</title><link rel="stylesheet" href="/static/style.css"></head>
 <body>
-<header><b>openPantry</b><small>Admin</small><a href="/" style="margin-left:auto">Back To Pantry</a></header>
+<header><b>openPantry</b><small>Admin</small></header>
 <main style="display:block;max-width:640px">
 <section>
   <h2>Authentik Sign In</h2>
@@ -86,4 +86,5 @@ $("#add").onclick = async () => {
   catch (e) { $("#userMsg").textContent = e.message; }
 };
 load().catch(() => {});
-</script></body></html>
+</script><script src="/static/tabs.js"></script>
+</body></html>

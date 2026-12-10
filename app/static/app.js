@@ -167,11 +167,7 @@ claudeStatus();
 
 fetch("/api/auth/state").then((r) => r.json()).then((s) => {
   if (!s.signed_in) { location.href = "/login.html"; return; }
-  if (s.user && s.user.role === "admin") document.getElementById("adminLink").hidden = false;
 }).catch(() => {});
-document.getElementById("logout").addEventListener("click", async (e) => {
-  e.preventDefault(); await fetch("/api/auth/logout", { method: "POST" }); location.href = "/login.html";
-});
 
 async function publish(dry) {
   const out = document.getElementById("pubOut");
