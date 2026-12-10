@@ -36,9 +36,13 @@ function drawCards() {
   $("#cards").innerHTML = list.map(card).join("") || `<div class="empty">${rs.length ? "No recipes match." : "No recipes yet. Add one in Mealie and it appears here within a few minutes, or press Sync Now."}</div>`;
 }
 async function refresh() {
-  pantry = await api("/api/ingredients");
-  rs = await api("/api/recipes");
-  drawCards();
+  try {
+    pantry = await api("/api/ingredients");
+    rs = await api("/api/recipes");
+    drawCards();
+  } catch (e) {
+    $("#cards").innerHTML = `<div class="empty warn">Could not load recipes: ${esc(e.message)}</div>`;
+  }
 }
 $("#cards").addEventListener("click", (e) => { const c = e.target.closest(".card"); if (c) openPanel(rs.find((r) => r.id === c.dataset.id)); });
 $("#cards").addEventListener("keydown", (e) => { if (e.key === "Enter") { const c = e.target.closest(".card"); if (c) openPanel(rs.find((r) => r.id === c.dataset.id)); } });
