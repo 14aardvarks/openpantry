@@ -9,6 +9,13 @@ let editing = null;
 
 $("#nut").innerHTML = NUT.map(([k, l]) => `<label>${l}<input name="n_${k}" type="number" step="any" min="0"></label>`).join("");
 
+// Whole numbers for calories and sodium, one decimal for everything else.
+function rnd(k, v) {
+  if (v == null || v === "") return "";
+  const n = Number(v); if (!isFinite(n)) return "";
+  return k === "energy" || k === "sodium" ? String(Math.round(n)) : String(Math.round(n * 10) / 10);
+}
+
 function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
 function payload() {
@@ -40,9 +47,7 @@ async function preview() {
   if (!Object.values(p.values).some((x) => x !== null)) { box.textContent = ""; return; }
   try {
     const r = await api("/api/preview", { method: "POST", body: JSON.stringify({ serving_size: p.serving_size, entered_per: p.entered_per, values: p.values }) });
-    const per = NUT.map(([k, l]) => (r.per100[k] == null ? "" : `${l.split(" (")[0]} ${r.per100[k]}`)).filter(Boolean).join(" · ");
-    box.innerHTML = `<div>Per 100 ${esc(p.basis_unit)}: ${esc(per)}</div>` +
-      (r.warnings.length ? r.warnings.map((w) => `<div class="warn">${esc(w.message)}</div>`).join("") : '<div class="ok">Nothing looks off.</div>');
+    box.innerHTML = r.warnings.length ? r.warnings.map((w) => `<div class="warn">${esc(w.message)}</div>`).join("") : '<div class="ok">Nothing looks off.</div>';
   } catch (e) { box.innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
 }
 f.addEventListener("input", schedulePreview);
@@ -79,23 +84,32 @@ $("#basicOpen").onclick = () => { show("vBasic"); $("#bfQ").focus(); };
 $("#descOpen").onclick = () => show("vDescribe");
 $("#handBtn").onclick = () => { clearForm(); show("form"); f.elements["name"].focus(); };
 
+function per(r) {
+  const n = r.nutrients || {}, size = Number(r.serving_size) || 100, k = size / 100;
+  const v = (key, d) => (n[key] == null ? "?" : String(d ? Math.round(n[key] * k * 10) / 10 : Math.round(n[key] * k)));
+  const label = r.serving_label || `${size} ${r.basis_unit}`;
+  return `Per ${esc(label)}: ${v("energy")} kcal · P ${v("protein", 1)} · C ${v("carbohydrate", 1)} · F ${v("fat", 1)}`;
+}
 async function load() {
   const rows = await api("/api/ingredients?q=" + encodeURIComponent($("#q").value));
   $("#list").innerHTML = rows.map((r) => {
     const n = r.nutrients;
     return `<div class="item" data-id="${esc(r.id)}"><b>${esc(r.name)}</b><span class="tag ${r.status}">${r.status}</span>` +
       `<small>${esc(r.brand || "")} ${r.barcodes[0] ? "· " + esc(r.barcodes[0]) : ""}</small>` +
-      `<small>Per 100 ${esc(r.basis_unit)}: ${n.energy ?? "?"} kcal · P ${n.protein ?? "?"} · C ${n.carbohydrate ?? "?"} · F ${n.fat ?? "?"}</small></div>`;
+      `<small>${per(r)}</small></div>`;
   }).join("") || "<small>Nothing Saved Yet.</small>";
 }
 $("#q").addEventListener("input", load);
 
 function fillForm(r, per) {
   f.elements["name"].value = r.name || ""; f.brand.value = r.brand || ""; f.barcode.value = r.barcode || (r.barcodes && r.barcodes[0]) || "";
-  f.serving_size.value = r.serving_size ?? ""; f.basis_unit.value = r.basis_unit || "g"; f.serving_label.value = r.serving_label || "";
-  f.entered_per.value = per;
+  // The form always shows what the label says, per serving. Anything stored or looked up per 100 is scaled to the serving here.
+  let size = Number(r.serving_size) || null, factor = 1;
+  if (per === "100") { if (size) factor = size / 100; else size = 100; }
+  f.serving_size.value = size ?? ""; f.basis_unit.value = r.basis_unit || "g";
+  f.serving_label.value = r.serving_label || (per === "100" && !r.serving_size ? "100 " + (r.basis_unit || "g") : "");
   const vals = r.values || r.nutrients || {};
-  for (const [k] of NUT) f.elements["n_" + k].value = vals[k] ?? "";
+  for (const [k] of NUT) f.elements["n_" + k].value = rnd(k, vals[k] == null ? null : vals[k] * factor);
   preview(); show("form");
 }
 

@@ -63,13 +63,11 @@
       <label>Brand<input name="brand"></label>
       <label>Barcode<input name="barcode" inputmode="numeric"></label>
       <div class="row">
-        <label>Serving Size<input name="serving_size" type="number" step="any" min="0"></label>
+        <label>Serving Size<input name="serving_size" type="number" step="any" min="0.01" required></label>
         <label>Unit<select name="basis_unit"><option>g</option><option>ml</option></select></label>
       </div>
       <label>Serving Label<input name="serving_label" placeholder="1 tbsp (15 mL)"></label>
-      <label>Values Are Entered
-        <select name="entered_per"><option value="serving">Per Serving, As On The Label</option><option value="100">Per 100 g Or ml</option></select>
-      </label>
+      <input type="hidden" name="entered_per" value="serving">
       <div class="grid" id="nut"></div>
       <div id="preview" class="note"></div>
       <label class="check"><input type="checkbox" name="verified"> I Checked These Numbers Against The Label</label>
@@ -88,6 +86,6 @@
 </div>
 <script src="/static/vendor/zxing.min.js"></script>
 <script src="/static/tabs.js?v=2"></script>
-<script type="module" src="/static/app.js?v=4"></script>
+<script type="module" src="/static/app.js?v=6"></script>
 </body>
 </html>

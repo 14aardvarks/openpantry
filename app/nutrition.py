@@ -54,10 +54,12 @@ def check(per100: dict, serving_size: float | None = None) -> list[dict]:
 
     e = g("energy")
     if None not in (e, p, c, f):
-        calc = 4 * p + 4 * c + 9 * f
+        fib = g("fibre")
+        # Fibre gives about 2 kcal per gram, not 4, and labels often count even less, so it is weighed at half
+        calc = 4 * p + 4 * c + 9 * f if not fib or fib > c else 4 * p + 4 * (c - fib) + 2 * fib + 9 * f
         if abs(e - calc) > 0.2 * max(e, calc, 1) and abs(e - calc) > 15:
             w.append({"code": "energy_mismatch",
-                      "message": f"Calories ({e:.0f}) differ from the macros ({calc:.0f}) by more than 20%."})
+                      "message": "The calories do not match the protein, carbs and fat. Check them against the label."})
 
     for k in ("protein", "carbohydrate", "fat"):
         v = g(k)
