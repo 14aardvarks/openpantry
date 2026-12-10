@@ -233,7 +233,17 @@ def claude_describe(d: DescribeIn, user: str = Depends(current_user)):
 
 @app.get("/")
 def index():
+    return FileResponse(os.path.join(STATIC, "recipes.html"))
+
+
+@app.get("/pantry.html")
+def pantry_page():
     return FileResponse(os.path.join(STATIC, "index.html"))
+
+
+@app.get("/settings.html")
+def settings_page():
+    return FileResponse(os.path.join(STATIC, "settings.html"))
 
 
 @app.get("/login.html")

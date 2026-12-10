@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>openPantry Settings</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+<header><b>openPantry</b><small>Settings</small></header>
+<main style="display:block;max-width:640px">
+<section>
+  <h2>Claude</h2>
+  <label>Your Claude Key (Optional)<input id="keyIn" type="password" autocomplete="off" placeholder="sk-ant-..."></label>
+  <div class="row"><button type="button" id="keySave" class="btn ghost">Save Key</button><button type="button" id="keyDel" class="btn ghost">Remove Key</button></div>
+  <div id="keyMsg" class="note"></div>
+</section>
+<section>
+  <h2>Server</h2>
+  <a id="adminLink" class="btn ghost" href="/admin.html" hidden>Admin Settings</a>
+</section>
+<section>
+  <h2>Account</h2>
+  <button type="button" id="logout" class="btn ghost">Sign Out</button>
+</section>
+</main>
+<script src="/static/tabs.js"></script>
+<script src="/static/settings.js"></script>
+</body></html>

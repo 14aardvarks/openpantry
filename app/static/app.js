@@ -130,7 +130,6 @@ load();
 async function claudeStatus() {
   const s = await api("/api/claude/status");
   $("#claudeBox").hidden = !s.configured;
-  $("#keyMsg").textContent = s.personal ? "Your own key is saved." : s.configured ? "Using the shared key." : "No key set. Everything still works by hand.";
 }
 
 function showCandidate(c, how) {
@@ -158,11 +157,6 @@ $("#descBtn").onclick = async () => {
   try { showCandidate((await api("/api/claude/describe", { method: "POST", body: JSON.stringify({ text }) })).candidate); }
   catch (e) { say(`<span class="warn">${esc(e.message)}</span>`); }
 };
-$("#keySave").onclick = async () => {
-  try { await api("/api/claude/key", { method: "PUT", body: JSON.stringify({ key: $("#keyIn").value.trim() }) }); $("#keyIn").value = ""; claudeStatus(); }
-  catch (e) { $("#keyMsg").textContent = e.message; }
-};
-$("#keyDel").onclick = async () => { await api("/api/claude/key", { method: "DELETE" }); claudeStatus(); };
 claudeStatus();
 
 fetch("/api/auth/state").then((r) => r.json()).then((s) => {
