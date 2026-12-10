@@ -1,0 +1,5 @@
+body{padding-bottom:76px}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:15;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 4px;color:var(--muted);text-decoration:none;font-size:15px}
+.tabs a[hidden]{display:none}
+.tabs a.on{color:var(--accent);font-weight:700}
