@@ -48,7 +48,7 @@ body.noscroll{overflow:hidden}
 .lctl{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center}
 .lctl .skipl{display:flex;gap:6px;align-items:center;margin:0;color:var(--text)}
 .lctl .skipl input{width:auto}
-.lbtn{display:flex;justify-content:flex-end}
+.lbtn{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .mini{background:transparent;border:1px solid var(--line);color:var(--accent);border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer}
 .lgs{display:flex;gap:8px;margin-top:8px}
 .lgs input{flex:1}
@@ -62,3 +62,8 @@ body.noscroll{overflow:hidden}
 header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
 header small{display:inline}
 header a{color:var(--accent);text-decoration:none;font-size:14px}
+
+#cam{z-index:40}
+.foundbox{margin-top:8px;padding:10px;border:1px solid var(--accent);border-radius:10px}
+.foundbox small{color:var(--muted)}
+.foundbox button{margin-top:8px}

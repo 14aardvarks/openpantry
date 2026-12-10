@@ -1,3 +1,4 @@
+import { startScan, stopScan, scanPhoto } from "/static/scan.js";
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 async function api(p, o = {}) {
@@ -52,7 +53,37 @@ $("#chips").addEventListener("click", (e) => {
   filter = b.dataset.f; document.querySelectorAll("#chips button").forEach((x) => x.classList.toggle("on", x === b)); drawCards();
 });
 
+// ---- scan a barcode for one ingredient line ----
+async function useCode(n, code) {
+  const set = (o) => { cur.items[n] = { ...cur.items[n], _found: null, _msg: "", _warn: false, ...o }; draw(); };
+  set({ _msg: "Looking up " + code + "..." });
+  try {
+    const r = await api("/api/lookup/" + encodeURIComponent(code));
+    if (r.mine) { if (!pantry.some((p) => p.id === r.mine.id)) pantry.push(r.mine); set({ ingredient_id: r.mine.id, general: null, _msg: "Matched to " + r.mine.name + "." }); touch(); }
+    else set({ _found: r.candidate });
+  } catch (err) { set({ _msg: err.message, _warn: true }); }
+}
+async function scanLine(n, how) {
+  try {
+    if (how === "photo") {
+      const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.setAttribute("capture", "environment");
+      inp.onchange = async () => { const f = inp.files[0]; if (!f) return; try { await useCode(n, await scanPhoto(f)); } catch (e) { cur.items[n] = { ...cur.items[n], _msg: e.message, _warn: true }; draw(); } };
+      inp.click(); return;
+    }
+    await startScan((code) => useCode(n, code));
+  } catch (e) { cur.items[n] = { ...cur.items[n], _msg: e.message, _warn: true }; draw(); }
+}
+$("#camClose").onclick = stopScan;
+
 // ---- editor ----
+function found(it) {
+  const m = it._msg ? `<div class="${it._warn ? "warn" : "note"}">${esc(it._msg)}</div>` : "";
+  const c = it._found;
+  if (!c) return m;
+  const src = { openfoodfacts: "Open Food Facts", usda: "USDA" }[c.source] || c.source;
+  return m + `<div class="foundbox"><b>${esc(c.name)}${c.brand ? " (" + esc(c.brand) + ")" : ""}</b> <small>from ${esc(src)}. Not in your pantry yet.</small>
+    <div><button type="button" data-act="addfound" class="mini">Add To Pantry And Use</button></div></div>`;
+}
 function itemRow(it, n) {
   const opts = '<option value="">Not Matched</option>' + pantry.map((p) => `<option value="${esc(p.id)}"${p.id === it.ingredient_id ? " selected" : ""}>${esc(p.name)}${p.brand ? " (" + esc(p.brand) + ")" : ""}</option>`).join("");
   const matched = (it.ingredient_id || it.general) && it.amount != null;
@@ -63,9 +94,9 @@ function itemRow(it, n) {
     <div class="lctl"><select data-f="ingredient_id">${opts}</select>
       <input data-f="amount" type="number" step="any" min="0" value="${it.amount ?? ""}" placeholder="g or ml">
       <label class="skipl"><input type="checkbox" data-f="skip"${it.skip ? " checked" : ""}> Skip (ignore this line)</label>
-      <div class="lbtn"><button type="button" data-act="rm" class="mini">Remove</button></div></div>
+      <div class="lbtn"><button type="button" data-act="scan" class="mini">Scan Barcode</button><button type="button" data-act="photo" class="mini">Photo Of Barcode</button><button type="button" data-act="rm" class="mini">Remove</button></div></div>
     <div class="lgs"><input data-f="gsearch" placeholder="Search a general food"><button type="button" data-act="gs" class="mini">Search</button></div>
-    <div data-r="gres"></div>${gen}</div>`;
+    <div data-r="gres">${found(it)}</div>${gen}</div>`;
 }
 function draw() {
   $("#eTitle").textContent = cur.id ? cur.name || "Edit Recipe" : "New Recipe";
@@ -73,6 +104,9 @@ function draw() {
   $("#banner").hidden = !im; $("#banner").innerHTML = im ? `<img src="${im}" alt="" onerror="this.parentNode.hidden=true">` : "";
   $("[name=name]").value = cur.name || ""; $("[name=servings]").value = cur.servings || 1; $("[name=cooked]").value = cur.cooked_weight_g || "";
   $("#items").innerHTML = cur.items.map(itemRow).join("");
+  drawTotals();
+}
+function drawTotals() {
   const t = cur.per_serving, p = cur.problems || [];
   const chip = (label, v, u) => (v != null ? `<div class="stat"><b>${Math.round(v * 10) / 10}${u}</b>${label}</div>` : "");
   $("#totals").innerHTML = t ? chip("Calories", t.energy, "") + chip("Protein", t.protein, " g") + chip("Carbs", t.carbohydrate, " g") + chip("Fat", t.fat, " g") +
@@ -87,8 +121,37 @@ function readForm() {
   });
   return { name: $("[name=name]").value, servings: Number($("[name=servings]").value) || 1, cooked_weight_g: Number($("[name=cooked]").value) || null, source: cur.source || null, mealie_slug: cur.mealie_slug || null, items: rows };
 }
+// ---- autosave ----
+let saveT = null, saving = false, again = false;
+function touch() {
+  if (!$("[name=name]").value.trim()) return;
+  clearTimeout(saveT); $("#rMsg").textContent = "Unsaved changes..."; saveT = setTimeout(autosave, 1200);
+}
+async function autosave() {
+  clearTimeout(saveT); saveT = null;
+  if (saving) { again = true; return; }
+  const body = JSON.stringify(readForm());
+  saving = true; $("#rMsg").textContent = "Saving...";
+  try {
+    const res = cur.id ? await api("/api/recipes/" + cur.id, { method: "PUT", body }) : await api("/api/recipes", { method: "POST", body });
+    const keep = cur.items;
+    cur = { ...res, items: res.items.map((x, i) => ({ ...x, _found: (keep[i] || {})._found, _msg: (keep[i] || {})._msg, _warn: (keep[i] || {})._warn })) };
+    document.querySelectorAll(".item").forEach((el, i) => {
+      const it = cur.items[i]; if (!it) return;
+      const matched = (it.ingredient_id || it.general) && it.amount != null;
+      el.classList.toggle("skip", !!it.skip); el.classList.toggle("ok", !it.skip && !!matched);
+    });
+    $("#eTitle").textContent = cur.name || "Edit Recipe";
+    drawTotals();
+    const p = res.publish;
+    $("#rMsg").innerHTML = "Saved. " + (!p ? "" : p.status === "published" ? `Published to OpenNutrition (${esc(p.action)}).` : `<span class="warn">${esc(p.note)}</span>`);
+  } catch (err) { $("#rMsg").innerHTML = `<div class="warn">Not saved yet: ${esc(err.message)}</div>`; }
+  saving = false;
+  if (again) { again = false; touch(); }
+}
+async function flush() { if (saveT) await autosave(); while (saving) await new Promise((r) => setTimeout(r, 100)); }
 function openPanel(r) { cur = r || { id: null, items: [] }; $("#rMsg").textContent = ""; $("#panel").hidden = false; document.body.classList.add("noscroll"); draw(); }
-async function closePanel() { $("#panel").hidden = true; document.body.classList.remove("noscroll"); await refresh(); }
+async function closePanel() { await flush(); $("#panel").hidden = true; document.body.classList.remove("noscroll"); await refresh(); }
 $("#closeP").onclick = closePanel;
 $("#panel").addEventListener("click", (e) => { if (e.target.id === "panel") closePanel(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#panel").hidden) closePanel(); });
@@ -96,19 +159,42 @@ $("#newR").onclick = () => openPanel(null);
 $("#addItem").onclick = () => { cur = { ...cur, ...readForm() }; cur.items.push({ text: "" }); draw(); };
 $("#items").addEventListener("click", async (e) => {
   const el = e.target.closest(".item"), act = e.target.dataset.act; if (!el || !act) return;
-  const n = Number(el.dataset.n); cur = { ...cur, ...readForm(), items: readForm().items.map((x, i) => ({ ...x, general: i === n ? null : (cur.items[i] || {}).general || null })) };
-  if (act === "rm") { cur.items.splice(n, 1); draw(); return; }
+  const n = Number(el.dataset.n); cur = { ...cur, ...readForm(), items: readForm().items.map((x, i) => ({ ...x, general: i === n ? null : (cur.items[i] || {}).general || null, _found: (cur.items[i] || {})._found || null })) };
+  if (act === "rm") { cur.items.splice(n, 1); draw(); touch(); return; }
+  if (act === "scan" || act === "photo") return scanLine(n, act);
+  if (act === "addfound") {
+    const c = cur.items[n]._found;
+    try {
+      const made = await api("/api/ingredients", { method: "POST", body: JSON.stringify({ ...c, verified: false, source: c.source || "scan" }) });
+      pantry.push(made); pantry.sort((a, b) => a.name.localeCompare(b.name));
+      cur.items[n] = { ...cur.items[n], ingredient_id: made.id, general: null, _found: null, _msg: "Added to your pantry as a draft. Check the numbers in Your Ingredients." };
+    } catch (err) { cur.items[n] = { ...cur.items[n], _msg: err.message, _warn: true }; }
+    draw(); touch(); return;
+  }
   const q = el.querySelector("[data-f=gsearch]").value, box = el.querySelector("[data-r=gres]");
   try {
     const found = await api("/api/foods/search?q=" + encodeURIComponent(q));
-    box.innerHTML = found.map((f, i) => `<div><a href="#" data-g="${i}">${esc(f.name)}${f.brand ? " (" + esc(f.brand) + ")" : ""}</a> <small>${esc(f.source)}</small></div>`).join("") || "<small>Nothing found.</small>";
-    box.onclick = (ev) => { const a = ev.target.closest("a[data-g]"); if (!a) return; ev.preventDefault(); const f = found[a.dataset.g];
-      cur.items[n] = { ...cur.items[n], ingredient_id: null, general: { food_id: f.food_id, name: f.name, nutrients: f.nutrients } }; draw(); };
+    box.innerHTML = found.map((f, i) => `<div><a href="#" data-g="${i}">${esc(f.name)}${f.brand ? " (" + esc(f.brand) + ")" : ""}</a> <small>${esc(f.source)}</small> <a href="#" data-p="${i}" class="mini">Add To Pantry</a></div>`).join("") || "<small>Nothing found.</small>";
+    box.onclick = async (ev) => {
+      const pa = ev.target.closest("a[data-p]");
+      if (pa) {
+        ev.preventDefault(); const f = found[pa.dataset.p];
+        try {
+          const made = await api("/api/ingredients", { method: "POST", body: JSON.stringify({ name: f.name, brand: f.brand || null, basis_unit: "g", entered_per: "100", values: f.nutrients || {}, source: "opennutrition", verified: false }) });
+          pantry.push(made); pantry.sort((x, y) => x.name.localeCompare(y.name));
+          cur.items[n] = { ...cur.items[n], ingredient_id: made.id, general: null, _msg: "Added to your pantry as a draft." }; draw(); touch();
+        } catch (err) { box.innerHTML = `<div class="warn">${esc(err.message)}</div>`; }
+        return;
+      }
+      const a = ev.target.closest("a[data-g]"); if (!a) return; ev.preventDefault(); const f = found[a.dataset.g];
+      cur.items[n] = { ...cur.items[n], ingredient_id: null, general: { food_id: f.food_id, name: f.name, nutrients: f.nutrients } }; draw(); touch(); };
   } catch (err) { box.innerHTML = `<div class="warn">${esc(err.message)}</div>`; }
 });
+$("#rf").addEventListener("input", (e) => { if (e.target.dataset.f !== "gsearch") touch(); });
+$("#rf").addEventListener("change", (e) => { if (e.target.dataset.f !== "gsearch") touch(); });
 $("#items").addEventListener("change", (e) => { if (e.target.dataset.f === "skip") e.target.closest(".item").classList.toggle("skip", e.target.checked); });
 $("#rf").addEventListener("submit", async (e) => {
-  e.preventDefault();
+  e.preventDefault(); clearTimeout(saveT); saveT = null;
   try {
     const body = JSON.stringify(readForm());
     cur = cur.id ? await api("/api/recipes/" + cur.id, { method: "PUT", body }) : await api("/api/recipes", { method: "POST", body });

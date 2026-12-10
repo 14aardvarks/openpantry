@@ -92,6 +92,21 @@ def line_key(line):
     return " ".join(sorted({stem(t) for t in tokens(text)}))
 
 
+SEASONINGS = {"salt", "pepper", "peppercorn", "paprika", "cumin", "oregano", "thyme", "rosemary", "sage", "cinnamon", "nutmeg", "turmeric",
+              "cayenne", "coriander", "cardamom", "clove", "allspice", "seasoning", "spice", "masala", "garam", "cumin", "fennel", "saffron",
+              "bay", "dill", "marjoram", "tarragon", "sumac", "zaatar", "paprika", "msg", "herb"}
+NOT_SEASONING = {"bell", "sweet", "pepperoncini", "jalapeno", "roasted", "stuffed"}
+
+
+def is_seasoning(text):
+    """Spices and dried herbs add almost nothing to the numbers, so they start out skipped."""
+    t = {stem(x) for x in tokens(text)}
+    if t & {stem(x) for x in NOT_SEASONING}:
+        return False
+    powder = "powder" in {x for x in t} and bool(t & {stem(x) for x in ("garlic", "onion", "chili", "chile", "curry", "mustard", "ginger", "chilli")})
+    return powder or bool(t & {stem(x) for x in SEASONINGS})
+
+
 def parse_mealie(r, ingredients, memory=None):
     """Turn one Mealie recipe JSON into a recipe draft. Remembered matches win over guessed ones."""
     memory = memory or {}
@@ -108,7 +123,8 @@ def parse_mealie(r, ingredients, memory=None):
         qty = line.get("quantity")
         amount = to_basis(qty, unit, m["basis_unit"]) if m and qty else None
         items.append({"position": n, "text": text.strip(), "key": line_key(line), "ingredient_id": m["id"] if m else None,
-                      "amount": amount, "unit": m["basis_unit"] if m and amount is not None else None})
+                      "amount": amount, "unit": m["basis_unit"] if m and amount is not None else None,
+                      "skip": m is None and is_seasoning(f"{food} {text}")})
     return {"name": r.get("name") or "Recipe", "servings": _num(r.get("recipeServings") or r.get("recipeYield")) or 1,
             "notes": None, "source": "mealie", "items": items}
 

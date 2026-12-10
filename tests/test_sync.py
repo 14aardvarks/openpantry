@@ -189,17 +189,17 @@ def test_publish_failure_does_not_lose_the_save(env, monkeypatch):
 
 def test_skipped_line_is_ignored_and_remembered(env):
     c, m = env
-    ing = c.get("/api/ingredients").json()[0]
-    m.add("a", "Dough", 2, [line(100, "g", "vital wheat gluten"), line(1, "tsp", "smoked paprika")])
-    assert by_slug(sync(c))["a"]["state"] == "needs matching"  # the spice has no ingredient yet
+    m.add("a", "Dough", 2, [line(100, "g", "vital wheat gluten"), line(1, "tsp", "smoked paprika"), line(1, "cup", "mystery sauce")])
+    assert by_slug(sync(c))["a"]["state"] == "needs matching"  # the sauce has no ingredient yet
     rec = c.get("/api/recipes").json()[0]
+    assert {i["text"]: i["skip"] for i in rec["items"]}["1 tsp smoked paprika"] is True  # seasonings start skipped
     items = [{"text": i["text"], "key": i["key"], "ingredient_id": i["ingredient_id"], "amount": i["amount"], "unit": i["unit"],
-              "skip": "paprika" in i["text"]} for i in rec["items"]]
+              "skip": "paprika" in i["text"] or "sauce" in i["text"]} for i in rec["items"]]
     saved = c.put(f"/api/recipes/{rec['id']}", json={"name": "Dough", "servings": 2, "mealie_slug": "a", "items": items})
     assert saved.status_code == 200 and saved.json()["problems"] == []
     assert by_slug(sync(c))["a"]["state"] == "synced"
-    assert m.recipes["a"]["nutrition"]["proteinContent"] == "40"  # the spice adds nothing and blocks nothing
-    m.add("b", "Rub", 1, [line(50, "g", "vital wheat gluten"), line(2, "tsp", "smoked paprika")])
+    assert m.recipes["a"]["nutrition"]["proteinContent"] == "40"  # skipped lines add nothing and block nothing
+    m.add("b", "Rub", 1, [line(50, "g", "vital wheat gluten"), line(2, "tsp", "mystery sauce")])
     assert by_slug(sync(c))["b"]["state"] == "synced"  # skipped once, skipped everywhere
     # un-skipping it brings the line back as a problem and forgets the memory
     rec = [r for r in c.get("/api/recipes").json() if r["name"] == "Rub"][0]
@@ -230,3 +230,16 @@ def test_photo_is_passed_through_from_mealie(env):
     assert ok.status_code == 200 and ok.content == b"IMGDATA" and ok.headers["content-type"] == "image/webp"
     assert c.get(f"/api/mealie/image/{recs['Plain']['id']}").status_code == 404  # Mealie has no photo, the page shows a placeholder
     assert c.get("/api/mealie/image/nope").status_code == 404
+
+
+def test_seasonings_start_skipped_but_matched_lines_do_not():
+    from app import recipes
+    pantry = [{"id": "p1", "name": "Salt", "brand": None, "basis_unit": "g", "nutrients": {}}]
+    r = {"name": "x", "recipeServings": 2, "recipeIngredient": [
+        {"display": "1 tsp ground cumin", "quantity": 1, "unit": {"name": "tsp"}, "food": {"name": "cumin"}},
+        {"display": "1 tsp garlic powder"},
+        {"display": "1 red bell pepper"},
+        {"display": "1 cup lentils"},
+        {"display": "1 tsp salt", "quantity": 1, "unit": {"name": "tsp"}, "food": {"name": "salt"}}]}
+    items = recipes.parse_mealie(r, pantry)["items"]
+    assert [i["skip"] for i in items] == [True, True, False, False, False]
