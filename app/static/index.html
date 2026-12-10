@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>openPantry</title>
-<link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/pantry.css?v=1">
+<link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/pantry.css?v=2">
 </head>
 <body>
 <header><b>openPantry</b><small>Pantry</small></header>
@@ -69,6 +69,7 @@
       <label>Serving Label<input name="serving_label" placeholder="1 tbsp (15 mL)"></label>
       <input type="hidden" name="entered_per" value="serving">
       <div class="grid" id="nut"></div>
+      <details id="micro" class="micro"><summary>Vitamins And Minerals</summary><div class="grid" id="nut2"></div></details>
       <div id="preview" class="note"></div>
       <label class="check"><input type="checkbox" name="verified"> I Checked These Numbers Against The Label</label>
       <div class="row">
@@ -86,6 +87,6 @@
 </div>
 <script src="/static/vendor/zxing.min.js"></script>
 <script src="/static/tabs.js?v=2"></script>
-<script type="module" src="/static/app.js?v=6"></script>
+<script type="module" src="/static/app.js?v=7"></script>
 </body>
 </html>

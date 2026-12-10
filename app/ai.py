@@ -5,7 +5,7 @@ import os
 
 import httpx
 
-from . import settings
+from . import nutrition, settings
 
 API = "https://api.anthropic.com/v1/messages"
 DEFAULT_MODEL = "claude-sonnet-5-5"
@@ -45,6 +45,15 @@ DRAFT_SCHEMA = {
                         "description": "'serving' if the numbers are per serving, '100' if the panel gives per 100 g or ml"},
         "energy": {**NUM, "description": "kcal"}, "protein": NUM, "carbohydrate": NUM, "sugars": NUM,
         "fibre": NUM, "fat": NUM, "saturated_fat": NUM, "sodium": {**NUM, "description": "milligrams"},
+        "trans_fat": NUM, "cholesterol": {**NUM, "description": "milligrams"}, "added_sugars": NUM,
+        "potassium": {**NUM, "description": "milligrams"}, "calcium": {**NUM, "description": "milligrams"},
+        "iron": {**NUM, "description": "milligrams"}, "magnesium": {**NUM, "description": "milligrams"},
+        "zinc": {**NUM, "description": "milligrams"}, "phosphorus": {**NUM, "description": "milligrams"},
+        "vitamin_a": {**NUM, "description": "micrograms"}, "vitamin_c": {**NUM, "description": "milligrams"},
+        "vitamin_d": {**NUM, "description": "micrograms"}, "vitamin_b6": {**NUM, "description": "milligrams"},
+        "vitamin_b12": {**NUM, "description": "micrograms"}, "thiamin": {**NUM, "description": "milligrams"},
+        "riboflavin": {**NUM, "description": "milligrams"}, "niacin": {**NUM, "description": "milligrams"},
+        "folate": {**NUM, "description": "micrograms (DFE)"}, "pantothenic_acid": {**NUM, "description": "milligrams"},
     },
     "required": ["name", "basis_unit", "entered_per"],
 }
@@ -80,7 +89,7 @@ def _call(client: httpx.Client, key: str, system: str, content: list, tool_name:
 
 
 def to_candidate(d: dict, source: str) -> dict:
-    keys = ("energy", "protein", "carbohydrate", "sugars", "fibre", "fat", "saturated_fat", "sodium")
+    keys = nutrition.KEYS
     return {
         "name": (d.get("name") or "").strip(), "brand": d.get("brand"), "barcode": None,
         "serving_label": d.get("serving_label"), "serving_size": d.get("serving_size"),

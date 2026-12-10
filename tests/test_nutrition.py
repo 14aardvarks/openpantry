@@ -57,3 +57,9 @@ def test_barcode_variants_match_opennutrition_format():
     assert n.barcode_variants("0850017142190") == ["0850017142190", "850017142190"]
     assert n.barcode_variants("0 85001-7142190") == ["0850017142190", "850017142190"]
     assert n.barcode_variants("") == []
+
+
+def test_micronutrients_convert_per_100():
+    from app import nutrition as n
+    out = n.to_per_100({"energy": 160, "calcium": 90, "vitamin_d": 0, "iron": 6.4, "vitamin_b12": 0.0}, 51)
+    assert out["calcium"] == round(90 * 100 / 51, 4) and out["iron"] == round(6.4 * 100 / 51, 4) and out["vitamin_d"] == 0

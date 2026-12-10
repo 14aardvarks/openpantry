@@ -12,7 +12,18 @@ TIMEOUT = 8.0
 
 # USDA nutrient numbers, per 100 g for branded foods
 USDA_MAP = {"208": "energy", "203": "protein", "205": "carbohydrate", "269": "sugars",
-            "291": "fibre", "204": "fat", "606": "saturated_fat", "307": "sodium"}
+            "291": "fibre", "204": "fat", "606": "saturated_fat", "307": "sodium",
+            "605": "trans_fat", "601": "cholesterol", "539": "added_sugars", "306": "potassium", "301": "calcium", "303": "iron",
+            "304": "magnesium", "309": "zinc", "305": "phosphorus", "320": "vitamin_a", "401": "vitamin_c", "328": "vitamin_d",
+            "415": "vitamin_b6", "418": "vitamin_b12", "404": "thiamin", "405": "riboflavin", "406": "niacin", "417": "folate",
+            "410": "pantothenic_acid"}
+# Open Food Facts keeps vitamins and minerals in grams per 100 g. Factor to the label unit (mg or mcg).
+OFF_MICRO = {"trans-fat": ("trans_fat", 1), "cholesterol": ("cholesterol", 1000), "added-sugars": ("added_sugars", 1),
+             "potassium": ("potassium", 1000), "calcium": ("calcium", 1000), "iron": ("iron", 1000), "magnesium": ("magnesium", 1000),
+             "zinc": ("zinc", 1000), "phosphorus": ("phosphorus", 1000), "vitamin-a": ("vitamin_a", 1e6), "vitamin-c": ("vitamin_c", 1000),
+             "vitamin-d": ("vitamin_d", 1e6), "vitamin-b6": ("vitamin_b6", 1000), "vitamin-b12": ("vitamin_b12", 1e6),
+             "vitamin-b1": ("thiamin", 1000), "vitamin-b2": ("riboflavin", 1000), "vitamin-pp": ("niacin", 1000),
+             "vitamin-b9": ("folate", 1e6), "pantothenic-acid": ("pantothenic_acid", 1000)}
 
 
 class LookupError_(Exception):
@@ -76,6 +87,10 @@ def parse_off(data: dict, code: str):
         "saturated_fat": num("saturated-fat_100g"),
         "sodium": None if sodium_g is None else round(sodium_g * 1000, 1),
     }
+    for off_key, (key, factor) in OFF_MICRO.items():
+        v = num(f"{off_key}_100g")
+        if v is not None:
+            values[key] = round(v * factor, 4)
     size, unit = parse_amount(p.get("serving_size"))
     if size is None and p.get("serving_quantity"):
         try:

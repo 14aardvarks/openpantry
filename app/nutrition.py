@@ -9,6 +9,26 @@ NUTRIENTS = [
     ("fat", "Fat", "g"),
     ("saturated_fat", "Saturated fat", "g"),
     ("sodium", "Sodium", "mg"),
+    # Label micronutrients
+    ("trans_fat", "Trans fat", "g"),
+    ("cholesterol", "Cholesterol", "mg"),
+    ("added_sugars", "Added sugars", "g"),
+    ("potassium", "Potassium", "mg"),
+    ("calcium", "Calcium", "mg"),
+    ("iron", "Iron", "mg"),
+    ("magnesium", "Magnesium", "mg"),
+    ("zinc", "Zinc", "mg"),
+    ("phosphorus", "Phosphorus", "mg"),
+    ("vitamin_a", "Vitamin A", "mcg"),
+    ("vitamin_c", "Vitamin C", "mg"),
+    ("vitamin_d", "Vitamin D", "mcg"),
+    ("vitamin_b6", "Vitamin B6", "mg"),
+    ("vitamin_b12", "Vitamin B12", "mcg"),
+    ("thiamin", "Thiamin", "mg"),
+    ("riboflavin", "Riboflavin", "mg"),
+    ("niacin", "Niacin", "mg"),
+    ("folate", "Folate", "mcg"),
+    ("pantothenic_acid", "Pantothenic acid", "mg"),
 ]
 KEYS = [k for k, _, _ in NUTRIENTS]
 

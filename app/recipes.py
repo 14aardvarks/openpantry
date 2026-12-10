@@ -140,8 +140,9 @@ def ing_hash(r):
 
 
 MEALIE_FIELDS = {"energy": "calories", "protein": "proteinContent", "carbohydrate": "carbohydrateContent", "sugars": "sugarContent",
-                 "fibre": "fiberContent", "fat": "fatContent", "saturated_fat": "saturatedFatContent", "sodium": "sodiumContent"}
-MEALIE_CLEARED = ("cholesterolContent", "transFatContent", "unsaturatedFatContent")
+                 "fibre": "fiberContent", "fat": "fatContent", "saturated_fat": "saturatedFatContent", "sodium": "sodiumContent",
+                 "cholesterol": "cholesterolContent", "trans_fat": "transFatContent"}
+MEALIE_CLEARED = ("unsaturatedFatContent",)
 
 
 def _fmt(v):

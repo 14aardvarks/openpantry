@@ -89,3 +89,10 @@ def test_lookup_not_found_anywhere():
         return httpx.Response(200, json={"foods": []})
     cand, errs = lk.lookup("3017620422003", ["3017620422003"], client(h))
     assert cand is None and errs == []
+
+
+def test_off_micronutrients_are_converted_to_label_units():
+    from app import lookup
+    p = {"product_name": "X", "nutriments": {"energy-kcal_100g": 300, "calcium_100g": 0.176, "iron_100g": 0.0125, "vitamin-d_100g": 0.0000015}}
+    v = lookup.parse_off({"status": 1, "product": p}, "123")["values"]
+    assert abs(v["calcium"] - 176) < 0.01 and abs(v["iron"] - 12.5) < 0.01 and abs(v["vitamin_d"] - 1.5) < 0.01

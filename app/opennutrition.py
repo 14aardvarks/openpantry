@@ -8,12 +8,14 @@ import os
 import re
 import uuid
 
+from . import nutrition
+
 SRC = "user"
 PREFIX = "openpantry:"
 WRITE_COLS = ["id", "source", "source_id", "name", "brand", "barcode", "basis_unit", "nutrients", "servings",
               "default_serving_id", "license", "attribution", "status", "created_by", "search_text"]
 NEEDED = {"foods": WRITE_COLS, "food_barcodes": ["barcode", "food_id"], "users": ["id", "email"]}
-NUT_KEYS = ["energy", "protein", "carbohydrate", "sugars", "fibre", "fat", "saturated_fat", "sodium"]
+NUT_KEYS = list(nutrition.KEYS)
 
 
 class PublishError(Exception):

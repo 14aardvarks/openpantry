@@ -17,3 +17,5 @@
 #backOpts{margin:10px 0}
 #cam{z-index:40}
 input[hidden]{display:none}
+.micro{margin:12px 0}
+.micro summary{cursor:pointer;color:var(--accent);padding:6px 0}

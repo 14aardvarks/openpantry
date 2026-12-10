@@ -104,7 +104,7 @@ def test_matched_recipe_is_pushed_once_and_does_not_loop(env):
     slug, body = m.patches[0]
     assert body["nutrition"]["calories"] == "200" and body["nutrition"]["proteinContent"] == "40"
     assert body["nutrition"]["carbohydrateContent"] == "8" and body["nutrition"]["fatContent"] == "1"
-    assert body["nutrition"]["cholesterolContent"] is None  # stale scraped values are cleared
+    assert body["nutrition"]["unsaturatedFatContent"] is None  # stale scraped values are cleared
     assert body["settings"]["showNutrition"] is True
     assert [t["name"] for t in body["tags"]] == ["openpantry"]
     again = sync(c)

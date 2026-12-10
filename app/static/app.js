@@ -3,24 +3,35 @@ const NUT = [
   ["energy", "Energy (kcal)"], ["protein", "Protein (g)"], ["carbohydrate", "Carbs (g)"], ["sugars", "Sugars (g)"],
   ["fibre", "Fibre (g)"], ["fat", "Fat (g)"], ["saturated_fat", "Saturated Fat (g)"], ["sodium", "Sodium (mg)"],
 ];
+const NUT2 = [
+  ["trans_fat", "Trans Fat (g)"], ["cholesterol", "Cholesterol (mg)"], ["added_sugars", "Added Sugars (g)"], ["potassium", "Potassium (mg)"],
+  ["calcium", "Calcium (mg)"], ["iron", "Iron (mg)"], ["magnesium", "Magnesium (mg)"], ["zinc", "Zinc (mg)"], ["phosphorus", "Phosphorus (mg)"],
+  ["vitamin_a", "Vitamin A (mcg)"], ["vitamin_c", "Vitamin C (mg)"], ["vitamin_d", "Vitamin D (mcg)"], ["vitamin_b6", "Vitamin B6 (mg)"],
+  ["vitamin_b12", "Vitamin B12 (mcg)"], ["thiamin", "Thiamin (mg)"], ["riboflavin", "Riboflavin (mg)"], ["niacin", "Niacin (mg)"],
+  ["folate", "Folate (mcg)"], ["pantothenic_acid", "Pantothenic Acid (mg)"],
+];
+const ALLN = [...NUT, ...NUT2];
 const $ = (s) => document.querySelector(s);
 const f = $("#f");
 let editing = null;
 
 $("#nut").innerHTML = NUT.map(([k, l]) => `<label>${l}<input name="n_${k}" type="number" step="any" min="0"></label>`).join("");
+$("#nut2").innerHTML = NUT2.map(([k, l]) => `<label>${l}<input name="n_${k}" type="number" step="any" min="0"></label>`).join("");
 
 // Whole numbers for calories and sodium, one decimal for everything else.
 function rnd(k, v) {
   if (v == null || v === "") return "";
   const n = Number(v); if (!isFinite(n)) return "";
-  return k === "energy" || k === "sodium" ? String(Math.round(n)) : String(Math.round(n * 10) / 10);
+  if (k === "energy" || k === "sodium") return String(Math.round(n));
+  if (NUT2.some(([x]) => x === k) && n < 10) return String(Math.round(n * 100) / 100);
+  return String(Math.round(n * 10) / 10);
 }
 
 function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
 function payload() {
   const v = {};
-  for (const [k] of NUT) {
+  for (const [k] of ALLN) {
     const x = f.elements["n_" + k].value;
     v[k] = x === "" ? null : Number(x);
   }
@@ -109,7 +120,8 @@ function fillForm(r, per) {
   f.serving_size.value = size ?? ""; f.basis_unit.value = r.basis_unit || "g";
   f.serving_label.value = r.serving_label || (per === "100" && !r.serving_size ? "100 " + (r.basis_unit || "g") : "");
   const vals = r.values || r.nutrients || {};
-  for (const [k] of NUT) f.elements["n_" + k].value = rnd(k, vals[k] == null ? null : vals[k] * factor);
+  for (const [k] of ALLN) f.elements["n_" + k].value = rnd(k, vals[k] == null ? null : vals[k] * factor);
+  $("#micro").open = NUT2.some(([k]) => f.elements["n_" + k].value !== "");
   preview(); show("form");
 }
 
