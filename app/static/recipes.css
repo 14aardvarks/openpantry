@@ -49,6 +49,9 @@ body.noscroll{overflow:hidden}
 .lrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .lrow select{flex:1 1 200px;min-width:0}
 .lrow>input[type=number]{width:96px;flex:0 0 96px}
+.lrow select.unit{flex:0 0 76px;width:76px}
+.conv{display:block;color:var(--muted);font-size:13px;margin-top:4px}
+.conv:empty{display:none}
 .lrow .skipl{display:flex;gap:6px;align-items:center;margin:0;color:var(--text);font-size:14px;white-space:nowrap}
 .lrow .skipl input{width:auto}
 .more{flex:1 0 100%}

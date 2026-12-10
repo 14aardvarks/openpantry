@@ -84,21 +84,32 @@ function found(it) {
   return m + `<div class="foundbox"><b>${esc(c.name)}${c.brand ? " (" + esc(c.brand) + ")" : ""}</b> <small>from ${esc(src)}. Not in your pantry yet.</small>
     <div><button type="button" data-act="addfound" class="mini">Add To Pantry And Use</button></div></div>`;
 }
+const UNITS = ["g", "oz", "lb", "ml", "tsp", "tbsp", "cup", "each"];
+function convNote(it, qv, qu, basis) {
+  if (it.skip || qv === "" || qv == null || !(it.ingredient_id || it.general)) return "";
+  if (it.amount == null) return qu === basis ? "" : `No conversion from ${qu} for this food. Use ${basis}, or add a serving size to the ingredient.`;
+  return qu === basis ? "" : `= ${Math.round(it.amount * 10) / 10} ${basis}`;
+}
 function itemRow(it, n) {
   const opts = '<option value="">Not Matched</option>' + pantry.map((p) => `<option value="${esc(p.id)}"${p.id === it.ingredient_id ? " selected" : ""}>${esc(p.name)}${p.brand ? " (" + esc(p.brand) + ")" : ""}</option>`).join("");
   const matched = (it.ingredient_id || it.general) && it.amount != null;
+  const basis = (pantry.find((p) => p.id === it.ingredient_id) || {}).basis_unit || (it.general || {}).basis_unit || it.unit || "g";
+  const qv = it.entered_qty ?? it.qty ?? it.amount ?? "", qu = it.entered_unit || it.qunit || basis;
+  const uopts = UNITS.map((u) => `<option value="${u}"${u === qu ? " selected" : ""}>${u}</option>`).join("");
   const st = it.skip ? "skip" : matched ? "ok" : "";
   const gen = it.general ? `<small class="gen">General food: ${esc(it.general.name)}</small>` : "";
   return `<div class="item line ${st}" data-n="${n}">
     <input class="ltext" data-f="text" value="${esc(it.text)}" placeholder="Line from the recipe">
     <div class="lrow"><select data-f="ingredient_id">${opts}</select>
-      <input data-f="amount" type="number" step="any" min="0" value="${it.amount ?? ""}" placeholder="g or ml">
+      <input data-f="amount" type="number" step="any" min="0" value="${qv}" placeholder="Amount">
+      <select data-f="qunit" class="unit">${uopts}</select>
       <button type="button" data-act="scan" class="mini">Scan</button>
       <label class="skipl"><input type="checkbox" data-f="skip"${it.skip ? " checked" : ""}> Skip</label>
       <details class="more"><summary>More</summary><div class="mbody">
         <div class="lgs"><input data-f="gsearch" placeholder="Search a general food"><button type="button" data-act="gs" class="mini">Search</button></div>
         <div class="lbtn"><button type="button" data-act="photo" class="mini">Photo Of Barcode</button><button type="button" data-act="rm" class="mini">Remove Line</button></div>
       </div></details></div>
+    <small class="conv" data-r="conv">${convNote(it, qv, qu, basis)}</small>
     <div data-r="gres">${found(it)}</div>${gen}</div>`;
 }
 function draw() {
@@ -120,7 +131,7 @@ function readForm() {
     const base = cur.items[n] || {};
     return { text: el.querySelector("[data-f=text]").value, key: base.key || null, skip: el.querySelector("[data-f=skip]").checked, ingredient_id: el.querySelector("[data-f=ingredient_id]").value || null,
       general: el.querySelector("[data-f=ingredient_id]").value ? null : base.general || null,
-      amount: el.querySelector("[data-f=amount]").value === "" ? null : Number(el.querySelector("[data-f=amount]").value) };
+      amount: null, qty: el.querySelector("[data-f=amount]").value === "" ? null : Number(el.querySelector("[data-f=amount]").value), qunit: el.querySelector("[data-f=qunit]").value };
   });
   return { name: $("[name=name]").value, servings: Number($("[name=servings]").value) || 1, cooked_weight_g: Number($("[name=cooked]").value) || null, source: cur.source || null, mealie_slug: cur.mealie_slug || null, items: rows };
 }
@@ -143,6 +154,8 @@ async function autosave() {
       const it = cur.items[i]; if (!it) return;
       const matched = (it.ingredient_id || it.general) && it.amount != null;
       el.classList.toggle("skip", !!it.skip); el.classList.toggle("ok", !it.skip && !!matched);
+      const cv = el.querySelector("[data-r=conv]");
+      if (cv) cv.textContent = convNote(it, it.entered_qty ?? "", it.entered_unit || it.unit, it.unit);
     });
     $("#eTitle").textContent = cur.name || "Edit Recipe";
     drawTotals();
@@ -190,7 +203,7 @@ $("#items").addEventListener("click", async (e) => {
         return;
       }
       const a = ev.target.closest("a[data-g]"); if (!a) return; ev.preventDefault(); const f = found[a.dataset.g];
-      cur.items[n] = { ...cur.items[n], ingredient_id: null, general: { food_id: f.food_id, name: f.name, nutrients: f.nutrients } }; draw(); touch(); };
+      cur.items[n] = { ...cur.items[n], ingredient_id: null, general: { food_id: f.food_id, name: f.name, nutrients: f.nutrients, basis_unit: f.basis_unit, servings: f.servings } }; draw(); touch(); };
   } catch (err) { box.innerHTML = `<div class="warn">${esc(err.message)}</div>`; }
 });
 $("#rf").addEventListener("input", (e) => { if (e.target.dataset.f !== "gsearch") touch(); });

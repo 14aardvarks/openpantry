@@ -17,8 +17,10 @@ class Item(BaseModel):
     skip: bool = False
     ingredient_id: str | None = None
     general: dict | None = None  # {"food_id", "name", "nutrients"}
-    amount: float | None = Field(default=None, ge=0)
+    amount: float | None = Field(default=None, ge=0)  # in the food's own g or ml
     unit: Literal["g", "ml"] | None = None
+    qty: float | None = Field(default=None, ge=0)  # what you typed, in qunit
+    qunit: str | None = Field(default=None, max_length=12)
 
 
 class RecipeIn(BaseModel):
@@ -68,6 +70,17 @@ def _save(rid, r: RecipeIn, user, creating):
                 it.general = {"food_id": it.general["food_id"], "name": f["name"], "nutrients": f["nutrients"]}
         finally:
             oc.close()
+    for it in r.items:
+        if it.skip or it.qty is None or not it.qunit:
+            continue
+        if it.amount is not None:
+            continue  # already worked out (an import)
+        if it.ingredient_id:
+            ing = pantry[it.ingredient_id]
+            it.amount = recipes.convert(it.qty, it.qunit, ing["basis_unit"], ing.get("serving_size"), ing.get("serving_label"))
+        else:
+            g = it.general or {}
+            it.amount = recipes.convert(it.qty, it.qunit, g.get("basis_unit") or "g", None, None, g.get("servings"))
     with c:
         if creating:
             c.execute("insert into recipes (id, owner, name, servings, cooked_weight_g, notes, source, created_at, updated_at) values (?,?,?,?,?,?,?,?,?)",
@@ -80,9 +93,10 @@ def _save(rid, r: RecipeIn, user, creating):
         if r.mealie_slug:
             c.execute("update recipes set mealie_slug=? where id=? and mealie_slug is null", (r.mealie_slug, rid))
         for n, it in enumerate(r.items):
-            c.execute("insert into recipe_items (id, recipe_id, position, text, key, ingredient_id, general, amount, unit, skip) values (?,?,?,?,?,?,?,?,?,?)",
+            c.execute("insert into recipe_items (id, recipe_id, position, text, key, ingredient_id, general, amount, unit, skip, entered_qty, entered_unit) values (?,?,?,?,?,?,?,?,?,?,?,?)",
                       (db.new_id(), rid, n, it.text, it.key, None if it.skip else it.ingredient_id, None if it.skip else (json.dumps(it.general) if it.general else None),
-                       None if it.skip else it.amount, it.unit or (pantry[it.ingredient_id]["basis_unit"] if it.ingredient_id else "g"), int(it.skip)))
+                       None if it.skip else it.amount, it.unit or (pantry[it.ingredient_id]["basis_unit"] if it.ingredient_id else ((it.general or {}).get("basis_unit") or "g")), int(it.skip),
+                       None if it.skip else it.qty, None if it.skip else it.qunit))
     return _load(rid, user)
 
 
@@ -157,7 +171,7 @@ def food_search(q: str, user: str = Depends(auth.current_user)):
     c = _conn()
     try:
         return [{"food_id": str(f["id"]), "name": f["name"], "brand": f["brand"], "source": f["source"],
-                 "nutrients": f["nutrients"]} for f in on.search_foods(c, q)]
+                 "nutrients": f["nutrients"], "basis_unit": f["basis_unit"], "servings": f["servings"]} for f in on.search_foods(c, q)]
     finally:
         c.close()
 

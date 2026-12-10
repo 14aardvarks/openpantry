@@ -179,7 +179,7 @@ def search_foods(conn, q: str, limit: int = 15) -> list[dict]:
     q = " ".join(q.lower().split())
     if len(q) < 2:
         return []
-    return conn.execute("select id, name, brand, source, basis_unit, nutrients from foods where status='active' and "
+    return conn.execute("select id, name, brand, source, basis_unit, nutrients, servings from foods where status='active' and "
                         "search_text ilike %s order by (source='user') desc, (source='usda') desc, length(name) limit %s",
                         ("%" + q + "%", limit)).fetchall()
 

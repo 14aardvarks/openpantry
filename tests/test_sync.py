@@ -271,3 +271,20 @@ def test_whole_foods_match_general_foods_on_import(env, monkeypatch):
     settings.put("mealie_autofill_foods", "0")
     m.add("x", "Wedges 2", 2, [{"quantity": 3, "unit": None, "food": {"name": "sweet potatoes"}, "display": "3 sweet potatoes"}])
     assert by_slug(sync(c))["x"]["state"] == "needs matching"
+
+
+def test_units_are_editable_and_converted(env):
+    from app import recipes
+    c, m = env
+    ing = c.get("/api/ingredients").json()[0]
+    base = {"name": "U", "servings": 1}
+    def put(qty, qunit):
+        r = c.post("/api/recipes", json={**base, "items": [{"text": "x", "ingredient_id": ing["id"], "qty": qty, "qunit": qunit}]}).json()
+        return r["items"][0]
+    it = put(2, "oz")
+    assert abs(it["amount"] - 56.699) < 0.01 and it["entered_unit"] == "oz" and it["entered_qty"] == 2
+    assert put(5, "g")["amount"] == 5
+    assert put(1, "tbsp")["amount"] is None  # weight food, no serving size for a tablespoon
+    assert recipes.convert(2, "tbsp", "g", 15, "1 tbsp (15 mL)") == 30
+    assert recipes.convert(3, "each", "g", None, None, [{"unit": "g", "label": "1 medium", "quantity": 130}]) == 390
+    assert recipes.normalize_unit("Tablespoons") == "tbsp" and recipes.normalize_unit("clove") is None

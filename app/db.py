@@ -68,6 +68,10 @@ def _migrate_sync(c):
             c.execute("alter table recipe_items add column key text")
         if "skip" not in icols:
             c.execute("alter table recipe_items add column skip integer not null default 0")
+        if "entered_qty" not in icols:
+            c.execute("alter table recipe_items add column entered_qty real")
+        if "entered_unit" not in icols:
+            c.execute("alter table recipe_items add column entered_unit text")
 
 
 def now():

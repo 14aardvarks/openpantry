@@ -125,7 +125,8 @@ def parse_mealie(r, ingredients, memory=None):
         qty = line.get("quantity")
         amount = to_basis(qty, unit, m["basis_unit"]) if m and qty else None
         items.append({"position": n, "text": text.strip(), "key": line_key(line), "ingredient_id": m["id"] if m else None,
-                      "amount": amount, "unit": m["basis_unit"] if m and amount is not None else None, "_food": food, "_qty": qty, "_unit": unit,
+                      "amount": amount, "unit": m["basis_unit"] if m and amount is not None else None,
+                      "qty": qty if amount is not None else None, "qunit": normalize_unit(unit) if amount is not None else None, "_food": food, "_qty": qty, "_unit": unit,
                       "skip": m is None and is_seasoning(f"{food} {text}")})
     return {"name": r.get("name") or "Recipe", "servings": _num(r.get("recipeServings") or r.get("recipeYield")) or 1,
             "notes": None, "source": "mealie", "items": items}
@@ -224,3 +225,58 @@ def serving_grams(servings, qty, unit, basis_unit, size_hint=""):
             return round(qty * q, 3)
         best = best or sv
     return round(qty * best["quantity"], 3) if best else None
+
+
+ENTRY_UNITS = ("g", "oz", "lb", "ml", "tsp", "tbsp", "cup", "each")
+_ALIAS = {"gram": "g", "gramme": "g", "ounce": "oz", "pound": "lb", "lbs": "lb", "milliliter": "ml", "millilitre": "ml",
+          "teaspoon": "tsp", "tablespoon": "tbsp", "unit": "each", "serving": "each", "piece": "each", "whole": "each"}
+
+
+def normalize_unit(unit):
+    """A recipe line's unit as one of ENTRY_UNITS, or None when it is something else (clove, can, pinch)."""
+    u = (unit or "").strip().lower().rstrip(".")
+    u = _ALIAS.get(u, _ALIAS.get(u.rstrip("s"), u.rstrip("s") if u.rstrip("s") in ENTRY_UNITS else u))
+    return u if u in ENTRY_UNITS else None
+
+
+def _lead_number(text):
+    m = re.match(r"\s*(\d+\s+\d+/\d+|\d+/\d+|\d*\.?\d+)?\s*([a-z]+)", (text or "").lower())
+    if not m:
+        return None, None
+    raw = m.group(1)
+    if not raw:
+        return 1.0, normalize_unit(m.group(2))
+    try:
+        if " " in raw.strip():
+            w, f = raw.split(); a, b = f.split("/"); n = float(w) + float(a) / float(b)
+        elif "/" in raw:
+            a, b = raw.split("/"); n = float(a) / float(b)
+        else:
+            n = float(raw)
+    except ValueError:
+        return None, None
+    return n, normalize_unit(m.group(2))
+
+
+def convert(qty, unit, basis, serving_size=None, serving_label=None, servings=None):
+    """What you typed (qty and unit) in the food's own g or ml. Uses the food's serving sizes to cross between weight, volume and counts."""
+    if qty is None:
+        return None
+    u = normalize_unit(unit) or (unit or "")
+    if u in ("", basis):
+        return qty
+    if u != "each":
+        got = to_basis(qty, u, basis)
+        if got is not None:
+            return got
+    if u == "each":
+        size = serving_size or next((sv["quantity"] for sv in servings or [] if sv.get("unit") == basis and sv.get("quantity")), None)
+        return round(qty * size, 3) if size else None
+    n, lu = _lead_number(serving_label)
+    if serving_size and n and lu == u:
+        return round(qty / n * serving_size, 3)
+    for sv in servings or []:
+        n, lu = _lead_number(sv.get("label"))
+        if sv.get("unit") == basis and sv.get("quantity") and n and lu == u:
+            return round(qty / n * sv["quantity"], 3)
+    return None

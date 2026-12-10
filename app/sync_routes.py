@@ -22,7 +22,8 @@ def _merge(draft, old_items):
     for it in draft["items"]:
         o = by_text.get(it["text"])
         if o:
-            it.update(ingredient_id=o["ingredient_id"], general=o["general"], amount=o["amount"], unit=o["unit"], skip=bool(o.get("skip")))
+            it.update(ingredient_id=o["ingredient_id"], general=o["general"], amount=o["amount"], unit=o["unit"], skip=bool(o.get("skip")),
+                      qty=o.get("entered_qty"), qunit=o.get("entered_unit"))
             continue
         o = by_key.get(it["key"])
         if o and not it["ingredient_id"]:
@@ -57,10 +58,13 @@ def autofill(draft):
             if not f or not f["nutrients"]:
                 continue
             hint = next((w for w in ("small", "medium", "large") if w in it["text"].lower()), "")
-            it["general"] = {"food_id": str(f["id"]), "name": f["name"], "nutrients": f["nutrients"], "estimate": True}
+            it["general"] = {"food_id": str(f["id"]), "name": f["name"], "nutrients": f["nutrients"], "estimate": True,
+                          "basis_unit": f["basis_unit"], "servings": f.get("servings") or []}
             if it.get("amount") is None:
                 it["amount"] = recipes.serving_grams(f.get("servings") or [], it.get("_qty"), it.get("_unit"), f["basis_unit"], hint)
             it["unit"] = f["basis_unit"] if it.get("amount") is not None else None
+            if it.get("amount") is not None and it.get("_qty"):
+                it["qty"], it["qunit"] = it["_qty"], recipes.normalize_unit(it.get("_unit")) or ("each" if not it.get("_unit") else None)
             n += 1
     finally:
         oc.close()
@@ -71,7 +75,7 @@ def _recipe_in(draft, row=None):
     return rr.RecipeIn(name=draft["name"][:200], servings=draft["servings"], source="mealie",
                        cooked_weight_g=row["cooked_weight_g"] if row else None, notes=row["notes"] if row else None,
                        items=[rr.Item(text=i["text"], key=i.get("key"), ingredient_id=i["ingredient_id"], general=i.get("general"),
-                                      amount=i["amount"], unit=i.get("unit"), skip=bool(i.get("skip"))) for i in draft["items"]])
+                                      amount=i["amount"], unit=i.get("unit"), qty=i.get("qty"), qunit=i.get("qunit"), skip=bool(i.get("skip"))) for i in draft["items"]])
 
 
 def run_sync(user, dry_run=True, publish=True):
